@@ -1,0 +1,543 @@
+import React, { useEffect, useImperativeHandle, useRef, forwardRef } from 'react';
+import * as THREE from 'three';
+import type { KmlState } from '../types/studio';
+
+export interface ProjectedCallout {
+  x: number; // normalized 0..1 on canvas
+  y: number;
+  label: string;
+  value: string;
+}
+
+export interface KmlPure3DHandle {
+  getCanvas: () => HTMLCanvasElement | null;
+  renderAt: (progress: number, yawDeg: number) => ProjectedCallout[];
+  getCallouts: () => ProjectedCallout[];
+}
+
+interface KmlPure3DStageProps {
+  kml: KmlState;
+  width: number;
+  height: number;
+  textColor: 'light' | 'dark';
+  onOrbitDrag: (nextYawDeg: number, nextTiltDeg: number) => void;
+  onMoveDrag: (nextOffsetX: number, nextOffsetY: number) => void;
+  onScaleWheel: (nextScale: number) => void;
+}
+
+function elevationColor(t: number): THREE.Color {
+  const c = new THREE.Color();
+  const clamped = Math.max(0, Math.min(1, t));
+  if (clamped < 0.5) {
+    c.lerpColors(new THREE.Color('#38BDF8'), new THREE.Color('#F59E0B'), clamped * 2);
+  } else {
+    c.lerpColors(new THREE.Color('#F59E0B'), new THREE.Color('#EF4444'), (clamped - 0.5) * 2);
+  }
+  return c;
+}
+
+/**
+ * Pure Three.js transparent 3D KML trajectory viewer floating directly over a photograph
+ * (zero map tiles underneath), with elevation curtain, glowing runner dot, and
+ * 3D-projected max/min elevation callouts.
+ */
+export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
+  ({ kml, width, height, textColor, onOrbitDrag, onMoveDrag, onScaleWheel }, ref) => {
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const overlaySvgRef = useRef<SVGSVGElement>(null);
+    const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+    const sceneRef = useRef<THREE.Scene | null>(null);
+    const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+    const groupRef = useRef<THREE.Group | null>(null);
+
+    const tubeRef = useRef<THREE.Mesh | null>(null);
+    const curtainRef = useRef<THREE.Mesh | null>(null);
+    const markerRef = useRef<THREE.Group | null>(null);
+    const localPtsRef = useRef<THREE.Vector3[]>([]);
+    const maxPtIdxRef = useRef<number>(0);
+    const minPtIdxRef = useRef<number>(0);
+    const calloutsRef = useRef<ProjectedCallout[]>([]);
+
+    const dragRef = useRef<{
+      mode: 'orbit' | 'move';
+      startX: number;
+      startY: number;
+      startYaw: number;
+      startTilt: number;
+      startOffsetX: number;
+      startOffsetY: number;
+    } | null>(null);
+
+    const kmlRef = useRef(kml);
+    kmlRef.current = kml;
+
+    // Initialize Three.js renderer once
+    useEffect(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+
+      const renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        preserveDrawingBuffer: true,
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setClearColor(0x000000, 0);
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(36, Math.max(1, width) / Math.max(1, height), 0.1, 100);
+      const group = new THREE.Group();
+      scene.add(group);
+
+      rendererRef.current = renderer;
+      sceneRef.current = scene;
+      cameraRef.current = camera;
+      groupRef.current = group;
+
+      return () => {
+        renderer.dispose();
+        rendererRef.current = null;
+        sceneRef.current = null;
+        cameraRef.current = null;
+        groupRef.current = null;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // Resize renderer & camera
+    useEffect(() => {
+      const renderer = rendererRef.current;
+      const camera = cameraRef.current;
+      if (!renderer || !camera) return;
+      const w = Math.max(2, Math.round(width));
+      const h = Math.max(2, Math.round(height));
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }, [width, height]);
+
+    // Build 3D trajectory geometry whenever points / visual style changes
+    useEffect(() => {
+      const group = groupRef.current;
+      if (!group) return;
+
+      // Clear previous meshes
+      while (group.children.length > 0) {
+        const child = group.children[0];
+        group.remove(child);
+        child.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            obj.geometry.dispose();
+            (obj.material as THREE.Material).dispose();
+          }
+        });
+      }
+      tubeRef.current = null;
+      curtainRef.current = null;
+      markerRef.current = null;
+      localPtsRef.current = [];
+
+      const pts = kml.points;
+      if (!kml.loaded || pts.length < 2) return;
+
+      // Project lng/lat into local meters (cos(lat) aspect correction)
+      let minX = Infinity,
+        maxX = -Infinity,
+        minZ = Infinity,
+        maxZ = -Infinity,
+        minEle = Infinity,
+        maxEle = -Infinity;
+      let maxIdx = 0;
+      let minIdx = 0;
+
+      const midLat = pts[Math.floor(pts.length / 2)].lat;
+      const cosLat = Math.cos((midLat * Math.PI) / 180);
+
+      const raw = pts.map((p, idx) => {
+        const x = p.lng * 111320 * cosLat;
+        const z = -p.lat * 110540; // north = -z in Three.js Y-up space
+        const y = p.ele;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+        if (y < minEle) {
+          minEle = y;
+          minIdx = idx;
+        }
+        if (y > maxEle) {
+          maxEle = y;
+          maxIdx = idx;
+        }
+        return { x, y, z };
+      });
+
+      maxPtIdxRef.current = maxIdx;
+      minPtIdxRef.current = minIdx;
+
+      const cx = (minX + maxX) / 2;
+      const cz = (minZ + maxZ) / 2;
+      const spanXZ = Math.max(10, maxX - minX, maxZ - minZ);
+      const spanEle = Math.max(1, maxEle - minEle);
+
+      // Normalize X, Z to [-1.1, 1.1], and Y (elevation) to [0.12, 0.12 + 0.55 * elevationScale]
+      const normScale = 2.2 / spanXZ;
+      const eleHeight = 0.42 * kml.elevationScale;
+
+      const vectors: THREE.Vector3[] = [];
+      const normEles: number[] = [];
+      for (const p of raw) {
+        const nx = (p.x - cx) * normScale;
+        const nz = (p.z - cz) * normScale;
+        const tEle = (p.y - minEle) / spanEle;
+        const ny = 0.14 + tEle * eleHeight;
+        vectors.push(new THREE.Vector3(nx, ny, nz));
+        normEles.push(tEle);
+      }
+      localPtsRef.current = vectors;
+
+      const solid = new THREE.Color(kml.solidColor || '#FFFFFF');
+
+      // 1. 3D Glowing Tube
+      const curve = new THREE.CatmullRomCurve3(vectors);
+      const tubularSegments = Math.min(640, Math.max(72, vectors.length * 2));
+      const radialSegments = 8;
+      const radius = 0.012 * (kml.lineWidth / 2.2);
+      const tubeGeo = new THREE.TubeGeometry(curve, tubularSegments, radius, radialSegments, false);
+
+      const posAttr = tubeGeo.attributes.position;
+      const colors = new Float32Array(posAttr.count * 3);
+      const ringVerts = radialSegments + 1;
+      for (let seg = 0; seg <= tubularSegments; seg++) {
+        const u = seg / tubularSegments;
+        const idx = Math.min(normEles.length - 1, Math.round(u * (normEles.length - 1)));
+        const col = kml.colorMode === 'elevation' ? elevationColor(normEles[idx]) : solid;
+        for (let r = 0; r < ringVerts; r++) {
+          const vi = seg * ringVerts + r;
+          if (vi < posAttr.count) {
+            colors[vi * 3] = col.r;
+            colors[vi * 3 + 1] = col.g;
+            colors[vi * 3 + 2] = col.b;
+          }
+        }
+      }
+      tubeGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const tubeMat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.98,
+      });
+      const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+      tubeRef.current = tubeMesh;
+      group.add(tubeMesh);
+
+      // 2. Translucent Vertical Elevation Curtain (Hiko-style frosted drop)
+      const n = vectors.length;
+      const curtainPos = new Float32Array(n * 2 * 3);
+      const curtainCols = new Float32Array(n * 2 * 4);
+      const curtainIdx: number[] = [];
+
+      for (let i = 0; i < n; i++) {
+        const v = vectors[i];
+        const col = kml.colorMode === 'elevation' ? elevationColor(normEles[i]) : solid;
+
+        const top = i * 2;
+        curtainPos[top * 3] = v.x;
+        curtainPos[top * 3 + 1] = v.y;
+        curtainPos[top * 3 + 2] = v.z;
+        curtainCols[top * 4] = col.r;
+        curtainCols[top * 4 + 1] = col.g;
+        curtainCols[top * 4 + 2] = col.b;
+        curtainCols[top * 4 + 3] = kml.curtainOpacity;
+
+        const bot = i * 2 + 1;
+        curtainPos[bot * 3] = v.x;
+        curtainPos[bot * 3 + 1] = 0;
+        curtainPos[bot * 3 + 2] = v.z;
+        curtainCols[bot * 4] = col.r;
+        curtainCols[bot * 4 + 1] = col.g;
+        curtainCols[bot * 4 + 2] = col.b;
+        curtainCols[bot * 4 + 3] = 0.0;
+
+        if (i < n - 1) {
+          const a = i * 2;
+          const b = i * 2 + 1;
+          const c = (i + 1) * 2;
+          const d = (i + 1) * 2 + 1;
+          curtainIdx.push(a, b, c, b, d, c);
+        }
+      }
+
+      const curtainGeo = new THREE.BufferGeometry();
+      curtainGeo.setAttribute('position', new THREE.BufferAttribute(curtainPos, 3));
+      curtainGeo.setAttribute('color', new THREE.BufferAttribute(curtainCols, 4));
+      curtainGeo.setIndex(curtainIdx);
+
+      const curtainMat = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const curtainMesh = new THREE.Mesh(curtainGeo, curtainMat);
+      curtainRef.current = curtainMesh;
+      group.add(curtainMesh);
+
+      // 3. Animated Runner Dot (coral-orange core + crisp white ring)
+      const markerGroup = new THREE.Group();
+      const ring = new THREE.Mesh(
+        new THREE.SphereGeometry(radius * 3.1, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false })
+      );
+      ring.renderOrder = 2;
+      const core = new THREE.Mesh(
+        new THREE.SphereGeometry(radius * 2.1, 16, 16),
+        new THREE.MeshBasicMaterial({ color: '#F26430', depthTest: false })
+      );
+      core.renderOrder = 3;
+      markerGroup.add(ring, core);
+      markerRef.current = markerGroup;
+      group.add(markerGroup);
+    }, [
+      kml.loaded,
+      kml.points,
+      kml.colorMode,
+      kml.solidColor,
+      kml.lineWidth,
+      kml.elevationScale,
+      kml.curtainOpacity,
+    ]);
+
+    const renderScene = (progress: number, yawDeg: number): ProjectedCallout[] => {
+      const renderer = rendererRef.current;
+      const scene = sceneRef.current;
+      const camera = cameraRef.current;
+      const group = groupRef.current;
+      const cur = kmlRef.current;
+      const pts = localPtsRef.current;
+
+      if (!renderer || !scene || !camera || !group) return [];
+      if (!cur.loaded || pts.length < 2) {
+        renderer.clear();
+        calloutsRef.current = [];
+        return [];
+      }
+
+      const p = Math.max(0.01, Math.min(1, progress));
+
+      if (tubeRef.current) {
+        tubeRef.current.visible = cur.visible;
+        const idxAttr = tubeRef.current.geometry.index;
+        if (idxAttr) {
+          const total = idxAttr.count;
+          const perSeg = 8 * 6;
+          const segs = Math.max(1, Math.floor((total / perSeg) * p));
+          tubeRef.current.geometry.setDrawRange(0, Math.min(total, segs * perSeg));
+        }
+      }
+
+      if (curtainRef.current) {
+        curtainRef.current.visible = cur.visible && cur.showCurtain;
+        const idxAttr = curtainRef.current.geometry.index;
+        if (idxAttr) {
+          const total = idxAttr.count;
+          const segs = Math.max(1, Math.floor((total / 6) * p));
+          curtainRef.current.geometry.setDrawRange(0, Math.min(total, segs * 6));
+        }
+      }
+
+      if (markerRef.current) {
+        markerRef.current.visible = cur.visible && cur.showMarker;
+        const fIdx = p * (pts.length - 1);
+        const i0 = Math.floor(fIdx);
+        const i1 = Math.min(pts.length - 1, i0 + 1);
+        const t = fIdx - i0;
+        markerRef.current.position.lerpVectors(pts[i0], pts[i1], t);
+      }
+
+      // Position camera in spherical orbit around center
+      const dist = 4.2 / Math.max(0.35, cur.scale);
+      const yawRad = (yawDeg * Math.PI) / 180;
+      const tiltRad = (Math.max(8, Math.min(82, cur.tiltDeg)) * Math.PI) / 180;
+
+      const camX = dist * Math.cos(tiltRad) * Math.sin(yawRad);
+      const camY = dist * Math.sin(tiltRad);
+      const camZ = dist * Math.cos(tiltRad) * Math.cos(yawRad);
+
+      const w = Math.max(2, Math.round(width));
+      const h = Math.max(2, Math.round(height));
+      camera.setViewOffset(w, h, -cur.offsetX * w, cur.offsetY * h, w, h);
+
+      camera.position.set(camX, camY + 0.28, camZ);
+      camera.lookAt(0, 0.28, 0);
+      camera.updateMatrixWorld();
+
+      renderer.render(scene, camera);
+
+      // Project max & min elevation points to 2D normalized coordinates [0..1]
+      const nextCallouts: ProjectedCallout[] = [];
+      if (cur.visible && cur.showPeakLabels) {
+        const projectPt = (v: THREE.Vector3) => {
+          const proj = v.clone().project(camera);
+          return {
+            x: (proj.x + 1) * 0.5,
+            y: (1 - proj.y) * 0.5,
+          };
+        };
+
+        const maxV = pts[maxPtIdxRef.current];
+        const minV = pts[minPtIdxRef.current];
+        if (maxV) {
+          const pos = projectPt(maxV);
+          nextCallouts.push({
+            x: pos.x,
+            y: pos.y,
+            label: '最高海拔',
+            value: `${cur.stats.maxEleM}m`,
+          });
+        }
+        if (minV && Math.abs(cur.stats.maxEleM - cur.stats.minEleM) > 5) {
+          const pos = projectPt(minV);
+          nextCallouts.push({
+            x: pos.x,
+            y: pos.y,
+            label: '最低海拔',
+            value: `${cur.stats.minEleM}m`,
+          });
+        }
+      }
+
+      calloutsRef.current = nextCallouts;
+      syncSvgCallouts(nextCallouts);
+      return nextCallouts;
+    };
+
+    const syncSvgCallouts = (items: ProjectedCallout[]) => {
+      const svg = overlaySvgRef.current;
+      if (!svg) return;
+      const isLight = textColor === 'light';
+      const ink = isLight ? '#FFFFFF' : '#11161D';
+      const sub = isLight ? 'rgba(255,255,255,0.85)' : 'rgba(17,22,29,0.8)';
+
+      svg.innerHTML = items
+        .map((c) => {
+          const px = c.x * width;
+          const py = c.y * height;
+          const stemH = Math.max(36, height * 0.085);
+          const topY = Math.max(18, py - stemH);
+          const alignLeft = px > width * 0.68;
+          const tx = alignLeft ? px - 8 : px + 8;
+          const anchor = alignLeft ? 'end' : 'start';
+          return `
+            <g>
+              <line x1="${px.toFixed(1)}" y1="${py.toFixed(1)}" x2="${px.toFixed(1)}" y2="${topY.toFixed(1)}" stroke="${ink}" stroke-opacity="0.72" stroke-width="1.2" />
+              <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.6" fill="${ink}" />
+              <text x="${tx.toFixed(1)}" y="${(topY + 10).toFixed(1)}" fill="${sub}" font-size="11" font-weight="500" text-anchor="${anchor}" font-family="Inter, PingFang SC, sans-serif">▲ ${c.label}</text>
+              <text x="${tx.toFixed(1)}" y="${(topY + 26).toFixed(1)}" fill="${ink}" font-size="13" font-weight="600" text-anchor="${anchor}" font-family="JetBrains Mono, monospace">${c.value}</text>
+            </g>
+          `;
+        })
+        .join('');
+    };
+
+    useImperativeHandle(ref, () => ({
+      getCanvas: () => canvasRef.current,
+      renderAt: (progress: number, yawDeg: number) => renderScene(progress, yawDeg),
+      getCallouts: () => calloutsRef.current,
+    }));
+
+    // Re-render whenever any visual or camera parameter changes
+    useEffect(() => {
+      renderScene(kml.progress, kml.yawDeg);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [
+      width,
+      height,
+      textColor,
+      kml.loaded,
+      kml.points,
+      kml.visible,
+      kml.colorMode,
+      kml.solidColor,
+      kml.lineWidth,
+      kml.elevationScale,
+      kml.showCurtain,
+      kml.curtainOpacity,
+      kml.showMarker,
+      kml.showPeakLabels,
+      kml.yawDeg,
+      kml.tiltDeg,
+      kml.scale,
+      kml.offsetX,
+      kml.offsetY,
+      kml.progress,
+    ]);
+
+    const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+      if (!kml.loaded) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dragRef.current = {
+        mode: kml.dragMode,
+        startX: e.clientX,
+        startY: e.clientY,
+        startYaw: kml.yawDeg,
+        startTilt: kml.tiltDeg,
+        startOffsetX: kml.offsetX,
+        startOffsetY: kml.offsetY,
+      };
+    };
+
+    const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const dx = e.clientX - d.startX;
+      const dy = e.clientY - d.startY;
+      if (d.mode === 'move') {
+        const nextX = Math.max(-0.45, Math.min(0.45, d.startOffsetX + dx / Math.max(1, width)));
+        const nextY = Math.max(-0.45, Math.min(0.45, d.startOffsetY - dy / Math.max(1, height)));
+        onMoveDrag(nextX, nextY);
+      } else {
+        const nextYaw = d.startYaw - dx * 0.55;
+        const nextTilt = Math.max(10, Math.min(80, d.startTilt + dy * 0.35));
+        onOrbitDrag(nextYaw, nextTilt);
+      }
+    };
+
+    const handlePointerUp = () => {
+      dragRef.current = null;
+    };
+
+    const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
+      if (!kml.loaded) return;
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.08 : 0.08;
+      const nextScale = Math.max(0.45, Math.min(1.8, Number((kml.scale + delta).toFixed(2))));
+      onScaleWheel(nextScale);
+    };
+
+    return (
+      <div className="kml-pure3d-host">
+        <canvas
+          ref={canvasRef}
+          className="kml-pure3d-canvas"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onWheel={handleWheel}
+        />
+        <svg
+          ref={overlaySvgRef}
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          className="kml-callouts-svg"
+        />
+      </div>
+    );
+  }
+);
+
+KmlPure3DStage.displayName = 'KmlPure3DStage';

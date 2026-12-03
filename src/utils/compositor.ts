@@ -1,0 +1,276 @@
+import type { StudioState } from '../types/studio';
+import type { ProjectedCallout } from '../components/KmlPure3DStage';
+import { renderPolygonMaskCanvas } from './polygonMask';
+
+export interface CompositeInput {
+  state: StudioState;
+  photoImage: HTMLImageElement;
+  mapCanvas: HTMLCanvasElement | null;
+  kml3dCanvas?: HTMLCanvasElement | null;
+  kmlCallouts?: ProjectedCallout[];
+  targetWidth: number;
+  targetHeight: number;
+}
+
+/**
+ * Unified offscreen 2D compositor for high-res still export & video recording.
+ */
+export function renderCompositeFrame(
+  ctx: CanvasRenderingContext2D,
+  input: CompositeInput
+): void {
+  const {
+    state,
+    photoImage,
+    mapCanvas,
+    kml3dCanvas,
+    kmlCallouts,
+    targetWidth: W,
+    targetHeight: H,
+  } = input;
+  const scaleFactor = W / 900;
+  const showMap = state.subApp === 'map';
+  const showPureKml = state.subApp === 'kml';
+
+  ctx.clearRect(0, 0, W, H);
+
+  // 1. Base Photograph
+  ctx.drawImage(photoImage, 0, 0, W, H);
+
+  // 2A. Transparent MapLibre WebGL Layer + Feathered Polygon Mask (#/map)
+  if (showMap && mapCanvas && mapCanvas.width > 0 && mapCanvas.height > 0) {
+    const off = document.createElement('canvas');
+    off.width = W;
+    off.height = H;
+    const octx = off.getContext('2d');
+    if (octx) {
+      octx.drawImage(mapCanvas, 0, 0, W, H);
+
+      const polyMask = renderPolygonMaskCanvas(
+        state.blend.polygon,
+        W,
+        H,
+        state.blend.featherSize
+      );
+      octx.globalCompositeOperation = 'destination-in';
+      octx.drawImage(polyMask, 0, 0, W, H);
+
+      octx.globalCompositeOperation = 'source-over';
+      ctx.save();
+      ctx.globalAlpha = state.blend.opacity;
+      ctx.drawImage(off, 0, 0, W, H);
+      ctx.restore();
+    }
+  }
+
+  // 2B. Pure 3D Floating KML Trajectory + Elevation Callouts (#/kml, zero map tiles)
+  if (showPureKml && kml3dCanvas && kml3dCanvas.width > 0 && kml3dCanvas.height > 0) {
+    ctx.drawImage(kml3dCanvas, 0, 0, W, H);
+    if (kmlCallouts && kmlCallouts.length > 0) {
+      const isLight = state.hud.textColor === 'light';
+      const ink = isLight ? '#FFFFFF' : '#11161D';
+      const sub = isLight ? 'rgba(255,255,255,0.86)' : 'rgba(17,22,29,0.82)';
+
+      ctx.save();
+      ctx.shadowColor = isLight ? 'rgba(0,0,0,0.52)' : 'rgba(255,255,255,0.5)';
+      ctx.shadowBlur = 8 * scaleFactor;
+
+      for (const c of kmlCallouts) {
+        const px = c.x * W;
+        const py = c.y * H;
+        const stemH = Math.max(70 * scaleFactor, H * 0.085);
+        const topY = Math.max(36 * scaleFactor, py - stemH);
+        const alignLeft = px > W * 0.68;
+        const tx = alignLeft ? px - 14 * scaleFactor : px + 14 * scaleFactor;
+
+        ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.75)' : 'rgba(17,22,29,0.72)';
+        ctx.lineWidth = Math.max(1.5, 2 * scaleFactor);
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px, topY);
+        ctx.stroke();
+
+        ctx.fillStyle = ink;
+        ctx.beginPath();
+        ctx.arc(px, py, 4.5 * scaleFactor, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.textAlign = alignLeft ? 'right' : 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = sub;
+        ctx.font = `500 ${Math.round(20 * scaleFactor)}px "Inter", "PingFang SC", sans-serif`;
+        ctx.fillText(`▲ ${c.label}`, tx, topY);
+
+        ctx.fillStyle = ink;
+        ctx.font = `600 ${Math.round(25 * scaleFactor)}px "JetBrains Mono", monospace`;
+        ctx.fillText(c.value, tx, topY + Math.round(26 * scaleFactor));
+      }
+      ctx.restore();
+    }
+  }
+
+  // 3. Cartographic Typography (shown in #/map and #/stats)
+  const isLight = state.hud.textColor === 'light';
+  const ink = isLight ? '#FFFFFF' : '#11161D';
+  const inkMuted = isLight ? 'rgba(255,255,255,0.78)' : 'rgba(17,22,29,0.74)';
+  const inkSubtle = isLight ? 'rgba(255,255,255,0.52)' : 'rgba(17,22,29,0.48)';
+  const shadowColor = isLight ? 'rgba(0,0,0,0.42)' : 'rgba(255,255,255,0.45)';
+  const pad = Math.round(44 * scaleFactor);
+
+  ctx.save();
+  ctx.shadowColor = shadowColor;
+  ctx.shadowBlur = 10 * scaleFactor;
+
+  if (!showPureKml && state.hud.showTitle) {
+    let cursorY = pad;
+    ctx.fillStyle = ink;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+
+    if (state.hud.title) {
+      ctx.font = `600 ${Math.round(52 * scaleFactor)}px "Cormorant Garamond", "Noto Serif SC", Georgia, serif`;
+      ctx.fillText(state.hud.title, pad, cursorY);
+      cursorY += Math.round(60 * scaleFactor);
+    }
+    if (state.hud.subtitle) {
+      ctx.fillStyle = inkMuted;
+      ctx.font = `500 ${Math.round(16 * scaleFactor)}px "Inter", "Noto Serif SC", sans-serif`;
+      ctx.fillText(state.hud.subtitle.toUpperCase(), pad, cursorY);
+      cursorY += Math.round(24 * scaleFactor);
+    }
+    if (showMap && state.hud.coordText) {
+      ctx.fillStyle = inkSubtle;
+      ctx.font = `500 ${Math.round(13 * scaleFactor)}px "JetBrains Mono", monospace`;
+      ctx.fillText(state.hud.coordText, pad, cursorY);
+      cursorY += Math.round(24 * scaleFactor);
+    }
+    if (state.hud.caption) {
+      ctx.fillStyle = inkMuted;
+      ctx.font = `italic 500 ${Math.round(15 * scaleFactor)}px "Cormorant Garamond", "Noto Serif SC", serif`;
+      ctx.fillText(state.hud.caption, pad, cursorY + Math.round(4 * scaleFactor));
+    }
+  }
+
+  ctx.restore();
+
+  // 4. Outdoor Stats HUD (always shown in stats mode, or when explicitly enabled)
+  if (state.subApp === 'stats' || state.stats.enabled) {
+    drawOutdoorStatsHud(ctx, state, W, H, scaleFactor);
+  }
+}
+
+function drawOutdoorStatsHud(
+  ctx: CanvasRenderingContext2D,
+  state: StudioState,
+  W: number,
+  H: number,
+  s: number
+): void {
+  const { stats, kml } = state;
+  const factor = state.subApp === 'kml' && stats.dynamicWithTrack && kml.loaded ? Math.max(0.05, kml.progress) : 1;
+
+  const scaleNum = (val: string, decimals: number) => {
+    const n = parseFloat(val);
+    if (!Number.isFinite(n)) return val || '--';
+    return (n * factor).toFixed(decimals);
+  };
+
+  const entries: Array<{ label: string; value: string; unit: string }> = [];
+  if (stats.visibleFields.distance && stats.distanceKm) {
+    entries.push({ label: 'DISTANCE', value: scaleNum(stats.distanceKm, 2), unit: 'KM' });
+  }
+  if (stats.visibleFields.elevGain && stats.elevGainM) {
+    entries.push({ label: 'ELEV GAIN', value: `↑${scaleNum(stats.elevGainM, 0)}`, unit: 'M' });
+  }
+  if (stats.visibleFields.avgSpeed && stats.avgSpeedKmh) {
+    entries.push({ label: 'AVG SPEED', value: stats.avgSpeedKmh, unit: 'KM/H' });
+  }
+  if (stats.visibleFields.duration && stats.duration) {
+    entries.push({ label: 'DURATION', value: stats.duration, unit: '' });
+  }
+  if (stats.visibleFields.maxEle && stats.maxEleM) {
+    entries.push({ label: 'MAX ELEV', value: stats.maxEleM, unit: 'M' });
+  }
+
+  if (entries.length === 0) return;
+
+  const isLight = state.hud.textColor === 'light';
+  const ink = isLight ? '#FFFFFF' : '#11161D';
+  const inkMuted = isLight ? 'rgba(255,255,255,0.68)' : 'rgba(17,22,29,0.62)';
+  const pad = Math.round(44 * s);
+
+  ctx.save();
+
+  if (stats.template === 'film-strip') {
+    const barY = H - pad - Math.round(24 * s);
+    ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.28)' : 'rgba(17,22,29,0.25)';
+    ctx.lineWidth = Math.max(1, s);
+    ctx.beginPath();
+    ctx.moveTo(pad, barY - Math.round(14 * s));
+    ctx.lineTo(W - pad, barY - Math.round(14 * s));
+    ctx.stroke();
+
+    const text = entries.map((e) => `${e.value}${e.unit ? ' ' + e.unit : ''}`).join('   ·   ');
+    ctx.fillStyle = ink;
+    ctx.font = `500 ${Math.round(15 * s)}px "JetBrains Mono", monospace`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.fillText(text, W / 2, barY + Math.round(6 * s));
+  } else if (stats.template === 'editorial-grid') {
+    const colW = Math.round(140 * s);
+    const totalW = Math.min(W - pad * 2, entries.length * colW);
+    const startX = (W - totalW) / 2;
+    const baseY = H - pad - Math.round(12 * s);
+
+    entries.forEach((e, idx) => {
+      const x = startX + idx * (totalW / entries.length);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = inkMuted;
+      ctx.font = `500 ${Math.round(10 * s)}px "JetBrains Mono", monospace`;
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(e.label, x, baseY - Math.round(24 * s));
+
+      ctx.fillStyle = ink;
+      ctx.font = `600 ${Math.round(20 * s)}px "JetBrains Mono", monospace`;
+      ctx.fillText(`${e.value}`, x, baseY);
+
+      if (e.unit) {
+        const vw = ctx.measureText(e.value).width;
+        ctx.fillStyle = inkMuted;
+        ctx.font = `500 ${Math.round(11 * s)}px "JetBrains Mono", monospace`;
+        ctx.fillText(` ${e.unit}`, x + vw, baseY - Math.round(2 * s));
+      }
+    });
+  } else {
+    const pillH = Math.round(64 * s);
+    const itemW = Math.round(122 * s);
+    const pillW = Math.min(W - pad * 2, entries.length * itemW + Math.round(32 * s));
+    const px = (W - pillW) / 2;
+    const py = H - pad - pillH;
+
+    ctx.fillStyle = isLight ? 'rgba(15, 19, 26, 0.58)' : 'rgba(255, 255, 255, 0.72)';
+    ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.22)' : 'rgba(17,22,29,0.16)';
+    ctx.lineWidth = Math.max(1, s);
+
+    ctx.beginPath();
+    ctx.roundRect(px, py, pillW, pillH, Math.round(14 * s));
+    ctx.fill();
+    ctx.stroke();
+
+    const stepW = (pillW - Math.round(28 * s)) / entries.length;
+    entries.forEach((e, idx) => {
+      const cx = px + Math.round(14 * s) + stepW * idx + stepW / 2;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = inkMuted;
+      ctx.font = `500 ${Math.round(9.5 * s)}px "JetBrains Mono", monospace`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(e.label, cx, py + Math.round(12 * s));
+
+      ctx.fillStyle = ink;
+      ctx.font = `600 ${Math.round(16 * s)}px "JetBrains Mono", monospace`;
+      ctx.fillText(`${e.value}${e.unit ? ' ' + e.unit : ''}`, cx, py + Math.round(30 * s));
+    });
+  }
+
+  ctx.restore();
+}

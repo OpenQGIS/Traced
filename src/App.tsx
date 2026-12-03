@@ -1,0 +1,843 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type maplibregl from 'maplibre-gl';
+import { Download, Video } from 'lucide-react';
+import {
+  formatCoordText,
+  parseSubAppFromHash,
+  type BlendState,
+  type CartoHudState,
+  type KmlState,
+  type MapLabelLang,
+  type MapMode,
+  type OutdoorStatsState,
+  type PolygonPoint,
+  type StudioState,
+  type SubAppMode,
+  type ToolMode,
+} from './types/studio';
+import { createDemoBackdropDataUrl } from './utils/demoPhoto';
+import { DEFAULT_SKY_POLYGON } from './utils/polygonMask';
+import { extractPhotoExif, reverseGeocode, type GeocodeResult } from './map/geoUtils';
+import { buildDemoLakeToyaKml, parseTrackFileText } from './map/kmlParser';
+import type { KmlThreeCustomLayer } from './map/kmlThreeLayer';
+import { recognize2BuluScreenshot } from './ocr/tesseractWorker';
+import { exportKmlVideo, exportStillPoster } from './utils/exporter';
+import { PhotoStage } from './components/PhotoStage';
+import { MobileControls } from './components/MobileControls';
+import type { KmlPure3DHandle } from './components/KmlPure3DStage';
+
+const STORAGE_KEY = 'traced.v1.prefs';
+
+interface PersistedPrefs {
+  mapMode?: MapMode;
+  labelLang?: MapLabelLang;
+  opacity?: number;
+  featherSize?: number;
+  polygon?: PolygonPoint[];
+  textColor?: 'light' | 'dark';
+  title?: string;
+  subtitle?: string;
+  caption?: string;
+  statsTemplate?: OutdoorStatsState['template'];
+  distanceKm?: string;
+  elevGainM?: string;
+  avgSpeedKmh?: string;
+  duration?: string;
+}
+
+function loadPersistedPrefs(): PersistedPrefs {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as PersistedPrefs) : {};
+  } catch {
+    return {};
+  }
+}
+
+function createInitialState(initialSubApp: SubAppMode): StudioState {
+  const prefs = loadPersistedPrefs();
+  const isTerrainInit = initialSubApp === 'kml' || prefs.mapMode === 'terrain';
+  const defaultLng = isTerrainInit ? 140.854 : 144.9631;
+  const defaultLat = isTerrainInit ? 42.578 : -37.8136;
+
+  return {
+    subApp: initialSubApp,
+    photo: {
+      src: createDemoBackdropDataUrl(isTerrainInit ? 'terrain' : 'city'),
+      name: isTerrainInit ? 'demo-toya.jpg' : 'demo-melbourne.jpg',
+      width: 1200,
+      height: 1600,
+      isDemo: true,
+    },
+    tool: 'pan',
+    map: {
+      center: [defaultLng, defaultLat],
+      zoom: isTerrainInit ? 11.4 : 13.2,
+      bearing: 0,
+      pitch: initialSubApp === 'kml' ? 54 : 0,
+      mode: isTerrainInit ? 'terrain' : 'city',
+      labelLang: prefs.labelLang ?? 'zh',
+      terrain3D: initialSubApp === 'kml',
+      terrainExaggeration: 1.4,
+      showPin: true,
+      pinCoord: [defaultLng, defaultLat],
+      frame: { x: 0, y: 0, width: 1, height: 1 },
+      layers: isTerrainInit
+        ? { roads: true, water: true, parks: false, contours: true, railway: true, labels: true }
+        : { roads: true, water: true, parks: true, contours: false, railway: false, labels: true },
+    },
+    blend: {
+      opacity: prefs.opacity ?? 0.88,
+      featherSize: prefs.featherSize ?? 0.28,
+      polygon:
+        Array.isArray(prefs.polygon) && prefs.polygon.length >= 3
+          ? prefs.polygon
+          : DEFAULT_SKY_POLYGON.map((p) => ({ ...p })),
+      selectedVertexIndex: null,
+    },
+    kml: (() => {
+      const demo = initialSubApp === 'kml' ? buildDemoLakeToyaKml() : null;
+      return {
+        loaded: Boolean(demo),
+        fileName: demo ? 'Toyako-Demo.kml' : '',
+        points: demo?.points ?? [],
+        waypoints: demo?.waypoints ?? [],
+        bounds: demo?.bounds ?? null,
+        stats: demo?.stats ?? { distanceKm: 0, elevGainM: 0, elevLossM: 0, maxEleM: 0, minEleM: 0 },
+        visible: true,
+        colorMode: 'solid' as const,
+        solidColor: '#FFFFFF',
+        lineWidth: 2.4,
+        elevationScale: 1.6,
+        showCurtain: true,
+        curtainOpacity: 0.28,
+        showMarker: true,
+        showPeakLabels: true,
+        yawDeg: -28,
+        tiltDeg: 32,
+        scale: 0.95,
+        offsetX: 0,
+        offsetY: 0.08,
+        dragMode: 'orbit' as const,
+        progress: 1,
+        isPlaying: false,
+        cameraMode: 'grow-orbit' as const,
+        durationSec: 8,
+        fps: 30 as const,
+      };
+    })(),
+    stats: {
+      enabled: initialSubApp === 'stats',
+      template: prefs.statsTemplate ?? 'glass-hud',
+      position: 'bottom',
+      dynamicWithTrack: true,
+      distanceKm: prefs.distanceKm ?? '12.68',
+      elevGainM: prefs.elevGainM ?? '865',
+      elevLossM: '842',
+      avgSpeedKmh: prefs.avgSpeedKmh ?? '3.4',
+      duration: prefs.duration ?? '03:45:12',
+      maxEleM: '1420',
+      minEleM: '580',
+      date: '',
+      routeName: '',
+      visibleFields: {
+        distance: true,
+        elevGain: true,
+        elevLoss: false,
+        avgSpeed: true,
+        duration: true,
+        maxEle: false,
+      },
+    },
+    hud: {
+      title: prefs.title ?? (isTerrainInit ? 'TOYA LAKE' : 'MELBOURNE'),
+      subtitle: prefs.subtitle ?? (isTerrainInit ? 'HOKKAIDO · CALDERA' : 'SOUTHBANK · YARRA RIVER'),
+      caption: prefs.caption ?? '',
+      coordText: formatCoordText(defaultLng, defaultLat),
+      textColor: prefs.textColor ?? 'light',
+      showTitle: true,
+    },
+  };
+}
+
+export function App() {
+  const [state, setState] = useState<StudioState>(() => {
+    const sub = parseSubAppFromHash(window.location.hash);
+    if (!window.location.hash || window.location.hash === '#') {
+      window.history.replaceState(null, '', `#/${sub}`);
+    }
+    return createInitialState(sub);
+  });
+
+  const [toast, setToast] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportLabel, setExportLabel] = useState('');
+  const [ocrStatus, setOcrStatus] = useState({ running: false, progress: 0, message: '' });
+  const [cameraCommand, setCameraCommand] = useState<{
+    id: number;
+    type: 'flyTo' | 'fitBounds' | 'jump';
+    center?: [number, number];
+    zoom?: number;
+    bearing?: number;
+    pitch?: number;
+    bounds?: [number, number, number, number];
+  } | null>(null);
+
+  const mapInstanceRef = useRef<maplibregl.Map | null>(null);
+  const kmlLayerRef = useRef<KmlThreeCustomLayer | null>(null);
+  const kmlPure3DRef = useRef<KmlPure3DHandle | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  const issueCameraCommand = useCallback(
+    (cmd: Omit<NonNullable<typeof cameraCommand>, 'id'>) => {
+      setCameraCommand({ ...cmd, id: Date.now() + Math.random() });
+    },
+    []
+  );
+
+  const applySubAppTransition = useCallback(
+    (nextSub: SubAppMode) => {
+      setState((prev) => {
+        if (prev.subApp === nextSub) return prev;
+        if (nextSub === 'kml') {
+          const demo = !prev.kml.loaded ? buildDemoLakeToyaKml() : null;
+          return {
+            ...prev,
+            subApp: 'kml',
+            tool: 'pan',
+            kml: demo
+              ? {
+                  ...prev.kml,
+                  loaded: true,
+                  fileName: 'Toyako-Demo.kml',
+                  points: demo.points,
+                  waypoints: demo.waypoints,
+                  bounds: demo.bounds,
+                  stats: demo.stats,
+                  progress: 1,
+                  isPlaying: false,
+                }
+              : prev.kml,
+            stats: { ...prev.stats, enabled: false },
+          };
+        }
+        if (nextSub === 'map') {
+          return {
+            ...prev,
+            subApp: 'map',
+            tool: 'pan',
+            stats: { ...prev.stats, enabled: false },
+          };
+        }
+        return {
+          ...prev,
+          subApp: 'stats',
+          tool: 'pan',
+          stats: { ...prev.stats, enabled: true },
+        };
+      });
+
+      if (nextSub === 'map') {
+        requestAnimationFrame(() => {
+          mapInstanceRef.current?.resize();
+          mapInstanceRef.current?.triggerRepaint();
+        });
+      }
+    },
+    []
+  );
+
+  // Sync URL hash <-> subApp so switching or refreshing always activates the exact sub-project
+  useEffect(() => {
+    const onHashChange = () => {
+      const nextSub = parseSubAppFromHash(window.location.hash);
+      applySubAppTransition(nextSub);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [applySubAppTransition]);
+
+  // Persist user's lightweight settings across page refresh
+  useEffect(() => {
+    const prefs: PersistedPrefs = {
+      mapMode: state.map.mode,
+      labelLang: state.map.labelLang,
+      opacity: state.blend.opacity,
+      featherSize: state.blend.featherSize,
+      polygon: state.blend.polygon,
+      textColor: state.hud.textColor,
+      title: state.hud.title,
+      subtitle: state.hud.subtitle,
+      caption: state.hud.caption,
+      statsTemplate: state.stats.template,
+      distanceKm: state.stats.distanceKm,
+      elevGainM: state.stats.elevGainM,
+      avgSpeedKmh: state.stats.avgSpeedKmh,
+      duration: state.stats.duration,
+    };
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [
+    state.map.mode,
+    state.map.labelLang,
+    state.blend.opacity,
+    state.blend.featherSize,
+    state.blend.polygon,
+    state.hud.textColor,
+    state.hud.title,
+    state.hud.subtitle,
+    state.hud.caption,
+    state.stats.template,
+    state.stats.distanceKm,
+    state.stats.elevGainM,
+    state.stats.avgSpeedKmh,
+    state.stats.duration,
+  ]);
+
+  const handleSwitchSubApp = useCallback(
+    (nextSub: SubAppMode) => {
+      const targetHash = `#/${nextSub}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, '', targetHash);
+      }
+      applySubAppTransition(nextSub);
+    },
+    [applySubAppTransition]
+  );
+
+  // Upload Photo + EXIF GPS auto-locate
+  const handleUploadPhoto = useCallback(
+    async (file: File) => {
+      const url = URL.createObjectURL(file);
+      const dims = await new Promise<{ w: number; h: number }>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve({ w: img.naturalWidth || 1200, h: img.naturalHeight || 1600 });
+        img.onerror = () => resolve({ w: 1200, h: 1600 });
+        img.src = url;
+      });
+
+      const exif = await extractPhotoExif(file);
+
+      setState((prev) => {
+        const nextCenter: [number, number] = exif.gps
+          ? [exif.gps.lng, exif.gps.lat]
+          : prev.map.center;
+        return {
+          ...prev,
+          photo: {
+            src: url,
+            name: file.name,
+            width: dims.w,
+            height: dims.h,
+            isDemo: false,
+            exifGps: exif.gps,
+            takenAt: exif.takenAt,
+          },
+          map: {
+            ...prev.map,
+            center: nextCenter,
+            pinCoord: nextCenter,
+          },
+          hud: {
+            ...prev.hud,
+            coordText: formatCoordText(nextCenter[0], nextCenter[1]),
+          },
+        };
+      });
+
+      if (exif.gps) {
+        issueCameraCommand({
+          type: 'flyTo',
+          center: [exif.gps.lng, exif.gps.lat],
+          zoom: 13.5,
+        });
+        showToast('已读取照片 GPS 定位');
+        const place = await reverseGeocode(exif.gps.lng, exif.gps.lat);
+        if (place) {
+          setState((prev) => ({
+            ...prev,
+            hud: {
+              ...prev.hud,
+              title: place.shortName.toUpperCase(),
+              subtitle: place.subtitle || prev.hud.subtitle,
+            },
+          }));
+        }
+      } else {
+        showToast('已更换照片');
+      }
+    },
+    [issueCameraCommand, showToast]
+  );
+
+  // Apply parsed KML / GPX
+  const applyParsedKml = useCallback(
+    (parsed: ReturnType<typeof parseTrackFileText>, fileName: string) => {
+      const midPt = parsed.points[Math.floor(parsed.points.length / 2)];
+      setState((prev) => ({
+        ...prev,
+        map: {
+          ...prev.map,
+          mode: 'terrain',
+          terrain3D: true,
+          pitch: Math.max(prev.map.pitch, 54),
+          pinCoord: [midPt.lng, midPt.lat],
+          layers: {
+            ...prev.map.layers,
+            contours: true,
+            water: true,
+            roads: true,
+            railway: true,
+          },
+        },
+        kml: {
+          ...prev.kml,
+          loaded: true,
+          fileName,
+          points: parsed.points,
+          waypoints: parsed.waypoints,
+          bounds: parsed.bounds,
+          stats: parsed.stats,
+          visible: true,
+          progress: 1,
+          isPlaying: false,
+        },
+        stats: {
+          ...prev.stats,
+          distanceKm: String(parsed.stats.distanceKm),
+          elevGainM: String(parsed.stats.elevGainM),
+          elevLossM: String(parsed.stats.elevLossM),
+          maxEleM: String(parsed.stats.maxEleM),
+          minEleM: String(parsed.stats.minEleM),
+        },
+        hud: {
+          ...prev.hud,
+          coordText: formatCoordText(midPt.lng, midPt.lat),
+        },
+      }));
+
+      issueCameraCommand({
+        type: 'fitBounds',
+        bounds: parsed.bounds,
+        pitch: 54,
+        bearing: -22,
+      });
+      showToast(`已加载轨迹 · ${parsed.stats.distanceKm} km · ↑${parsed.stats.elevGainM}m`);
+    },
+    [issueCameraCommand, showToast]
+  );
+
+  const handleUploadKml = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const parsed = parseTrackFileText(text, file.name);
+        applyParsedKml(parsed, file.name);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'KML 解析失败');
+      }
+    },
+    [applyParsedKml, showToast]
+  );
+
+  const handleLoadDemoKml = useCallback(() => {
+    const parsed = buildDemoLakeToyaKml();
+    setState((prev) => ({
+      ...prev,
+      photo: prev.photo.isDemo
+        ? {
+            ...prev.photo,
+            src: createDemoBackdropDataUrl('terrain'),
+            name: 'demo-toya-lake.jpg',
+          }
+        : prev.photo,
+      hud: {
+        ...prev.hud,
+        title: 'TOYA LAKE',
+        subtitle: 'HOKKAIDO · MT. USU RIDGE',
+      },
+    }));
+    applyParsedKml(parsed, 'Toyako-Demo.kml');
+  }, [applyParsedKml]);
+
+  // Upload / Paste 2Bulu Screenshot
+  const handleUpload2Bulu = useCallback(
+    async (file: File | Blob) => {
+      setOcrStatus({ running: true, progress: 0.08, message: '预处理截图...' });
+      try {
+        const metrics = await recognize2BuluScreenshot(file, (progress, message) => {
+          setOcrStatus({ running: true, progress, message });
+        });
+        setState((prev) => ({
+          ...prev,
+          stats: {
+            ...prev.stats,
+            enabled: true,
+            distanceKm: metrics.distanceKm ?? prev.stats.distanceKm,
+            elevGainM: metrics.elevGainM ?? prev.stats.elevGainM,
+            elevLossM: metrics.elevLossM ?? prev.stats.elevLossM,
+            avgSpeedKmh: metrics.avgSpeedKmh ?? prev.stats.avgSpeedKmh,
+            duration: metrics.duration ?? prev.stats.duration,
+            maxEleM: metrics.maxEleM ?? prev.stats.maxEleM,
+          },
+        }));
+        showToast('运动数据已提取，可点下方数字微调');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'OCR 识别失败');
+      } finally {
+        setOcrStatus({ running: false, progress: 0, message: '' });
+      }
+    },
+    [showToast]
+  );
+
+  // Global paste listener for 2Bulu screenshots
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (state.subApp !== 'stats') return;
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            e.preventDefault();
+            void handleUpload2Bulu(blob);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [handleUpload2Bulu, state.subApp]);
+
+  // Pure 3D KML animation preview loop (zero map dependency)
+  useEffect(() => {
+    if (!state.kml.isPlaying || !state.kml.loaded) return;
+    let rafId = 0;
+    const durationMs = state.kml.durationSec * 1000;
+    const startProgress = state.kml.progress >= 0.99 ? 0.01 : state.kml.progress;
+    const startTime = performance.now();
+    const initialYaw = state.kml.yawDeg;
+    const mode = state.kml.cameraMode;
+
+    const tick = (now: number) => {
+      const dt = Math.min(1, (now - startTime) / durationMs);
+      const nextProgress = mode === 'orbit' ? 1 : Math.min(1, startProgress + dt);
+      const nextYaw =
+        mode === 'orbit'
+          ? initialYaw + dt * 360
+          : mode === 'grow-orbit'
+            ? initialYaw + dt * 65
+            : initialYaw;
+
+      setState((prev) => ({
+        ...prev,
+        kml: {
+          ...prev.kml,
+          progress: nextProgress,
+          yawDeg: nextYaw,
+          isPlaying: dt < 1 && (mode === 'orbit' || nextProgress < 1),
+        },
+      }));
+
+      if (dt < 1 && (mode === 'orbit' || nextProgress < 1)) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.kml.isPlaying]);
+
+  const handleSwitchMapMode = useCallback(
+    (mode: MapMode) => {
+      setState((prev) => {
+        const useDemoToya = mode === 'terrain' && prev.photo.isDemo && !prev.kml.loaded;
+        const useDemoMelb = mode === 'city' && prev.photo.isDemo && !prev.kml.loaded;
+
+        const nextCenter: [number, number] = useDemoToya
+          ? [140.854, 42.578]
+          : useDemoMelb
+            ? [144.9631, -37.8136]
+            : prev.map.center;
+
+        return {
+          ...prev,
+          photo: useDemoToya
+            ? { ...prev.photo, src: createDemoBackdropDataUrl('terrain'), name: 'demo-toya.jpg' }
+            : useDemoMelb
+              ? { ...prev.photo, src: createDemoBackdropDataUrl('city'), name: 'demo-melbourne.jpg' }
+              : prev.photo,
+          map: {
+            ...prev.map,
+            mode,
+            center: nextCenter,
+            pinCoord: nextCenter,
+            layers:
+              mode === 'city'
+                ? { roads: true, water: true, parks: true, contours: false, railway: false, labels: true }
+                : { roads: true, water: true, parks: false, contours: true, railway: true, labels: true },
+          },
+          hud: useDemoToya
+            ? {
+                ...prev.hud,
+                title: 'TOYA LAKE',
+                subtitle: 'HOKKAIDO · CALDERA',
+                coordText: formatCoordText(nextCenter[0], nextCenter[1]),
+              }
+            : useDemoMelb
+              ? {
+                  ...prev.hud,
+                  title: 'MELBOURNE',
+                  subtitle: 'SOUTHBANK · YARRA RIVER',
+                  coordText: formatCoordText(nextCenter[0], nextCenter[1]),
+                }
+              : prev.hud,
+        };
+      });
+
+      if (state.photo.isDemo && !state.kml.loaded) {
+        if (mode === 'terrain') {
+          issueCameraCommand({ type: 'flyTo', center: [140.854, 42.578], zoom: 11.4, pitch: 0 });
+        } else {
+          issueCameraCommand({ type: 'flyTo', center: [144.9631, -37.8136], zoom: 13.2, pitch: 0 });
+        }
+      }
+    },
+    [issueCameraCommand, state.kml.loaded, state.photo.isDemo]
+  );
+
+  const handleSelectGeocode = useCallback(
+    (res: GeocodeResult) => {
+      setState((prev) => ({
+        ...prev,
+        map: {
+          ...prev.map,
+          center: [res.lng, res.lat],
+          pinCoord: [res.lng, res.lat],
+        },
+        hud: {
+          ...prev.hud,
+          title: res.shortName.toUpperCase(),
+          subtitle: res.subtitle || prev.hud.subtitle,
+          coordText: formatCoordText(res.lng, res.lat),
+        },
+      }));
+      issueCameraCommand({ type: 'flyTo', center: [res.lng, res.lat], zoom: 13 });
+    },
+    [issueCameraCommand]
+  );
+
+  const handleToggleMap3D = useCallback(() => {
+    const turningOn = !(state.map.pitch > 5 || state.map.terrain3D);
+    const nextPitch = turningOn ? 55 : 0;
+    setState((prev) => ({
+      ...prev,
+      map: {
+        ...prev.map,
+        pitch: nextPitch,
+        terrain3D: turningOn && prev.map.mode === 'terrain',
+      },
+    }));
+    issueCameraCommand({ type: 'jump', pitch: nextPitch });
+  }, [issueCameraCommand, state.map.pitch, state.map.terrain3D]);
+
+  const handleExportImage = useCallback(async () => {
+    setIsExporting(true);
+    setExportLabel('保存中');
+    try {
+      await exportStillPoster({
+        state,
+        mapInstance: mapInstanceRef.current,
+        kmlPure3D: kmlPure3DRef.current,
+        format: 'png',
+      });
+      showToast('高清图片已保存');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '保存失败');
+    } finally {
+      setIsExporting(false);
+      setExportLabel('');
+    }
+  }, [showToast, state]);
+
+  const handleExportVideo = useCallback(async () => {
+    const pure3d = kmlPure3DRef.current;
+    if (!pure3d || !state.kml.loaded) {
+      showToast('请先导入 KML 轨迹或点击示例');
+      return;
+    }
+    setIsExporting(true);
+    setExportLabel('0%');
+    try {
+      const filename = await exportKmlVideo({
+        state,
+        kmlPure3D: pure3d,
+        onProgress: (r) => setExportLabel(`${Math.round(r * 100)}%`),
+      });
+      showToast(`视频已保存：${filename}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '录制失败');
+    } finally {
+      setIsExporting(false);
+      setExportLabel('');
+    }
+  }, [showToast, state]);
+
+  const handleDropFile = useCallback(
+    (file: File) => {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.kml') || lower.endsWith('.gpx') || lower.endsWith('.geojson')) {
+        handleSwitchSubApp('kml');
+        void handleUploadKml(file);
+      } else if (file.type.startsWith('image/')) {
+        void handleUploadPhoto(file);
+      }
+    },
+    [handleSwitchSubApp, handleUploadKml, handleUploadPhoto]
+  );
+
+  return (
+    <div className="mobile-shell">
+      <header className="mobile-topbar">
+        <span className="brand-name">traced</span>
+
+        <nav className="subapp-switcher" aria-label="子项目切换">
+          {(
+            [
+              ['map', '地图'],
+              ['kml', '3D轨迹'],
+              ['stats', '数据'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              className={`subapp-pill ${state.subApp === id ? 'active' : ''}`}
+              onClick={() => handleSwitchSubApp(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="export-group">
+          {state.subApp === 'kml' ? (
+            <>
+              <button
+                className="save-btn secondary"
+                disabled={isExporting}
+                onClick={handleExportImage}
+                title="保存单张图"
+              >
+                <Download size={13} />
+                存图
+              </button>
+              <button className="save-btn" disabled={isExporting} onClick={handleExportVideo}>
+                <Video size={13} />
+                {isExporting && exportLabel ? exportLabel : '视频'}
+              </button>
+            </>
+          ) : (
+            <button className="save-btn" disabled={isExporting} onClick={handleExportImage}>
+              <Download size={13} />
+              {isExporting && exportLabel ? exportLabel : '保存'}
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="workspace-main">
+        <PhotoStage
+          state={state}
+          cameraCommand={cameraCommand}
+          mapInstanceRef={mapInstanceRef}
+          kmlLayerRef={kmlLayerRef}
+          kmlPure3DRef={kmlPure3DRef}
+          onCameraChange={(next) =>
+            setState((prev) => ({
+              ...prev,
+              map: {
+                ...prev.map,
+                center: next.center,
+                zoom: next.zoom,
+                bearing: next.bearing,
+                pitch: next.pitch,
+              },
+            }))
+          }
+          onPolygonChange={(polygon, selectedVertexIndex) =>
+            setState((prev) => ({
+              ...prev,
+              blend: { ...prev.blend, polygon, selectedVertexIndex },
+            }))
+          }
+          onKmlOrbit={(yawDeg, tiltDeg) =>
+            setState((prev) => ({
+              ...prev,
+              kml: { ...prev.kml, yawDeg, tiltDeg, isPlaying: false },
+            }))
+          }
+          onKmlMove={(offsetX, offsetY) =>
+            setState((prev) => ({
+              ...prev,
+              kml: { ...prev.kml, offsetX, offsetY },
+            }))
+          }
+          onKmlScale={(scale) =>
+            setState((prev) => ({
+              ...prev,
+              kml: { ...prev.kml, scale },
+            }))
+          }
+          onUploadPhoto={handleUploadPhoto}
+          onDropFile={handleDropFile}
+        />
+
+        <MobileControls
+          state={state}
+          ocrStatus={ocrStatus}
+          onUploadPhoto={handleUploadPhoto}
+          onUploadKml={handleUploadKml}
+          onLoadDemoKml={handleLoadDemoKml}
+          onUpload2Bulu={handleUpload2Bulu}
+          onToolChange={(tool: ToolMode) => setState((prev) => ({ ...prev, tool }))}
+          onSwitchMapMode={handleSwitchMapMode}
+          onToggleMap3D={handleToggleMap3D}
+          onChangeLabelLang={(labelLang: MapLabelLang) =>
+            setState((prev) => ({ ...prev, map: { ...prev.map, labelLang } }))
+          }
+          onSelectGeocode={handleSelectGeocode}
+          onCameraSlider={(patch) => issueCameraCommand({ type: 'jump', ...patch })}
+          onUpdateBlend={(patch: Partial<BlendState>) =>
+            setState((prev) => ({ ...prev, blend: { ...prev.blend, ...patch } }))
+          }
+          onUpdateKml={(patch: Partial<KmlState>) =>
+            setState((prev) => ({ ...prev, kml: { ...prev.kml, ...patch } }))
+          }
+          onUpdateStats={(patch: Partial<OutdoorStatsState>) =>
+            setState((prev) => ({ ...prev, stats: { ...prev.stats, ...patch } }))
+          }
+          onUpdateHud={(patch: Partial<CartoHudState>) =>
+            setState((prev) => ({ ...prev, hud: { ...prev.hud, ...patch } }))
+          }
+        />
+      </div>
+
+      {toast && <div className="status-toast">{toast}</div>}
+    </div>
+  );
+}
+
+export default App;

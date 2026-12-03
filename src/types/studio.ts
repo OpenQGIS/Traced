@@ -1,0 +1,171 @@
+export type SubAppMode = 'map' | 'kml' | 'stats';
+export type MapMode = 'city' | 'terrain';
+export type MapLabelLang = 'zh' | 'en' | 'bilingual';
+export type ToolMode = 'pan' | 'polygon';
+export type KmlColorMode = 'solid' | 'elevation';
+export type CameraAnimMode = 'grow' | 'orbit' | 'grow-orbit';
+export type StatsTemplate = 'film-strip' | 'editorial-grid' | 'glass-hud';
+export type StatsPosition = 'bottom' | 'bottom-left' | 'bottom-right';
+
+export interface PolygonPoint {
+  x: number; // 0..1 normalized to photo stage
+  y: number;
+}
+
+export interface PhotoState {
+  src: string;
+  name: string;
+  width: number;
+  height: number;
+  isDemo: boolean;
+  exifGps?: { lng: number; lat: number };
+  takenAt?: string;
+}
+
+export interface MapFrameRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface MapLayerToggles {
+  roads: boolean;
+  water: boolean;
+  parks: boolean;
+  contours: boolean;
+  railway: boolean;
+  labels: boolean;
+}
+
+export interface MapState {
+  center: [number, number];
+  zoom: number;
+  bearing: number;
+  pitch: number;
+  mode: MapMode;
+  labelLang: MapLabelLang;
+  terrain3D: boolean;
+  terrainExaggeration: number;
+  showPin: boolean;
+  pinCoord: [number, number];
+  frame: MapFrameRect;
+  layers: MapLayerToggles;
+}
+
+export interface BlendState {
+  opacity: number;
+  featherSize: number; // 0..0.5 soft edge blur ratio
+  polygon: PolygonPoint[];
+  selectedVertexIndex: number | null;
+}
+
+export interface KmlTrackPoint {
+  lng: number;
+  lat: number;
+  ele: number;
+  dist: number;
+}
+
+export interface KmlWaypoint {
+  lng: number;
+  lat: number;
+  ele: number;
+  name: string;
+}
+
+export interface KmlStats {
+  distanceKm: number;
+  elevGainM: number;
+  elevLossM: number;
+  maxEleM: number;
+  minEleM: number;
+}
+
+export interface KmlState {
+  loaded: boolean;
+  fileName: string;
+  points: KmlTrackPoint[];
+  waypoints: KmlWaypoint[];
+  bounds: [number, number, number, number] | null;
+  stats: KmlStats;
+  visible: boolean;
+  colorMode: KmlColorMode;
+  solidColor: string;
+  lineWidth: number;
+  elevationScale: number;
+  showCurtain: boolean;
+  curtainOpacity: number;
+  showMarker: boolean;
+  showPeakLabels: boolean;
+  yawDeg: number; // horizontal 3D rotation angle
+  tiltDeg: number; // vertical 3D tilt angle (10..80)
+  scale: number; // floating 3D size on photo (0.4..1.8)
+  offsetX: number; // horizontal screen position offset (-0.45..0.45)
+  offsetY: number; // vertical screen position offset (-0.45..0.45)
+  dragMode: 'orbit' | 'move';
+  progress: number;
+  isPlaying: boolean;
+  cameraMode: CameraAnimMode;
+  durationSec: number;
+  fps: 30 | 60;
+}
+
+export interface OutdoorStatsFields {
+  distance: boolean;
+  elevGain: boolean;
+  elevLoss: boolean;
+  avgSpeed: boolean;
+  duration: boolean;
+  maxEle: boolean;
+}
+
+export interface OutdoorStatsState {
+  enabled: boolean;
+  template: StatsTemplate;
+  position: StatsPosition;
+  dynamicWithTrack: boolean;
+  distanceKm: string;
+  elevGainM: string;
+  elevLossM: string;
+  avgSpeedKmh: string;
+  duration: string;
+  maxEleM: string;
+  minEleM: string;
+  date: string;
+  routeName: string;
+  visibleFields: OutdoorStatsFields;
+}
+
+export interface CartoHudState {
+  title: string;
+  subtitle: string;
+  caption: string;
+  coordText: string;
+  textColor: 'light' | 'dark';
+  showTitle: boolean;
+}
+
+export interface StudioState {
+  subApp: SubAppMode;
+  photo: PhotoState;
+  tool: ToolMode;
+  map: MapState;
+  blend: BlendState;
+  kml: KmlState;
+  stats: OutdoorStatsState;
+  hud: CartoHudState;
+}
+
+export function formatCoordText(lng: number, lat: number): string {
+  const latDir = lat >= 0 ? 'N' : 'S';
+  const lngDir = lng >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(4)}° ${latDir}, ${Math.abs(lng).toFixed(4)}° ${lngDir}`;
+}
+
+export function parseSubAppFromHash(hash: string): SubAppMode {
+  const clean = hash.replace(/^#\/?/, '').toLowerCase().trim();
+  if (clean === 'kml' || clean === '3d') return 'kml';
+  if (clean === 'stats' || clean === 'data' || clean === '2bulu') return 'stats';
+  return 'map';
+}

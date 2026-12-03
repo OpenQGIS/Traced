@@ -1,0 +1,233 @@
+import type maplibregl from 'maplibre-gl';
+import type { StudioState } from '../types/studio';
+import type { KmlPure3DHandle } from '../components/KmlPure3DStage';
+import { renderCompositeFrame } from './compositor';
+
+function triggerDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/**
+ * Load an HTMLImageElement from an image URL / data URL.
+ */
+export function loadImageElement(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('无法加载底图用于导出'));
+    img.src = src;
+  });
+}
+
+/**
+ * Wait for MapLibre to finish rendering a frame at the updated high pixelRatio.
+ */
+function waitMapHighResFrame(map: maplibregl.Map): Promise<void> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    map.once('idle', finish);
+    map.triggerRepaint();
+    // Fallback in case map is already idle or a background tile is slow
+    setTimeout(() => {
+      requestAnimationFrame(() => requestAnimationFrame(finish));
+    }, 450);
+  });
+}
+
+/**
+ * Export a single high-resolution PNG or JPG still poster.
+ * Temporarily boosts MapLibre's WebGL pixelRatio to match the target export resolution
+ * so vector roads, contours, labels, and pins export razor-sharp instead of upscaled.
+ */
+export async function exportStillPoster(options: {
+  state: StudioState;
+  mapInstance: maplibregl.Map | null;
+  kmlPure3D?: KmlPure3DHandle | null;
+  format?: 'png' | 'jpeg';
+  maxEdge?: number;
+}): Promise<void> {
+  const { state, mapInstance, kmlPure3D, format = 'png', maxEdge = 2400 } = options;
+  const img = await loadImageElement(state.photo.src);
+
+  const ratio = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
+  const W = Math.round(img.naturalWidth * ratio);
+  const H = Math.round(img.naturalHeight * ratio);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('无法创建导出画布');
+
+  let prevPixelRatio: number | null = null;
+  try {
+    if (mapInstance && state.subApp === 'map') {
+      prevPixelRatio = mapInstance.getPixelRatio();
+      const container = mapInstance.getContainer();
+      const cssW = Math.max(1, container.clientWidth);
+      const cssH = Math.max(1, container.clientHeight);
+      const desiredRatio = Math.max(W / cssW, H / cssH);
+      const maxSafeRatio = Math.min(6, 3840 / Math.max(cssW, cssH));
+      const targetRatio = Math.max(prevPixelRatio, Math.min(desiredRatio, maxSafeRatio));
+
+      if (targetRatio > prevPixelRatio + 0.05) {
+        mapInstance.setPixelRatio(targetRatio);
+        mapInstance.resize();
+        await waitMapHighResFrame(mapInstance);
+      }
+    }
+
+    renderCompositeFrame(ctx, {
+      state,
+      photoImage: img,
+      mapCanvas: state.subApp === 'map' ? mapInstance?.getCanvas() ?? null : null,
+      kml3dCanvas: state.subApp === 'kml' ? kmlPure3D?.getCanvas() ?? null : null,
+      kmlCallouts: state.subApp === 'kml' ? kmlPure3D?.getCallouts() ?? [] : [],
+      targetWidth: W,
+      targetHeight: H,
+    });
+  } finally {
+    if (mapInstance && prevPixelRatio !== null) {
+      mapInstance.setPixelRatio(prevPixelRatio);
+      mapInstance.resize();
+    }
+  }
+
+  const mime = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+  const ext = format === 'jpeg' ? 'jpg' : 'png';
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('画布导出失败'))),
+      mime,
+      format === 'jpeg' ? 0.94 : undefined
+    );
+  });
+
+  const slug = (state.hud.title || 'traced-poster').replace(/[^\w\u4e00-\u9fa5-]+/g, '_');
+  triggerDownload(blob, `${slug}.${ext}`);
+}
+
+/**
+ * Record an animated 3D KML trajectory video (MP4 H.264 if supported, else WebM VP9)
+ * by driving the MapLibre camera & KML progress frame-by-frame into an offscreen Canvas.
+ */
+export async function exportKmlVideo(options: {
+  state: StudioState;
+  kmlPure3D: KmlPure3DHandle;
+  onProgress: (ratio: number) => void;
+}): Promise<string> {
+  const { state, kmlPure3D, onProgress } = options;
+  const img = await loadImageElement(state.photo.src);
+
+  const maxDim = 1280;
+  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+  const W = Math.max(2, Math.floor((img.naturalWidth * scale) / 2) * 2);
+  const H = Math.max(2, Math.floor((img.naturalHeight * scale) / 2) * 2);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('无法创建视频录制画布');
+
+  const candidates = [
+    { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
+    { mime: 'video/mp4', ext: 'mp4' },
+    { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+    { mime: 'video/webm;codecs=vp8', ext: 'webm' },
+    { mime: 'video/webm', ext: 'webm' },
+  ];
+  const chosen =
+    candidates.find((c) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(c.mime)) ??
+    { mime: '', ext: 'webm' };
+
+  const fps = state.kml.fps;
+  const durationMs = state.kml.durationSec * 1000;
+  const stream = canvas.captureStream(fps);
+  const recorder = new MediaRecorder(stream, {
+    ...(chosen.mime ? { mimeType: chosen.mime } : {}),
+    videoBitsPerSecond: 6_000_000,
+  });
+
+  const chunks: BlobPart[] = [];
+  recorder.ondataavailable = (ev) => {
+    if (ev.data.size > 0) chunks.push(ev.data);
+  };
+
+  const stoppedPromise = new Promise<Blob>((resolve) => {
+    recorder.onstop = () => {
+      resolve(new Blob(chunks, { type: chosen.mime || 'video/webm' }));
+    };
+  });
+
+  const initialYaw = state.kml.yawDeg;
+  const mode = state.kml.cameraMode;
+
+  recorder.start();
+  const startTime = performance.now();
+
+  await new Promise<void>((resolve) => {
+    const tick = () => {
+      const elapsed = performance.now() - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+
+      const progress = mode === 'orbit' ? 1 : t;
+      const yawDeg =
+        mode === 'orbit'
+          ? initialYaw + t * 360
+          : mode === 'grow-orbit'
+            ? initialYaw + t * 65
+            : initialYaw;
+
+      const callouts = kmlPure3D.renderAt(progress, yawDeg);
+
+      const frameState: StudioState = {
+        ...state,
+        kml: { ...state.kml, progress, yawDeg },
+      };
+
+      renderCompositeFrame(ctx, {
+        state: frameState,
+        photoImage: img,
+        mapCanvas: null,
+        kml3dCanvas: kmlPure3D.getCanvas(),
+        kmlCallouts: callouts,
+        targetWidth: W,
+        targetHeight: H,
+      });
+
+      onProgress(t);
+
+      if (t < 1) {
+        requestAnimationFrame(tick);
+      } else {
+        resolve();
+      }
+    };
+    requestAnimationFrame(tick);
+  });
+
+  recorder.stop();
+  const blob = await stoppedPromise;
+
+  // Restore original frame
+  kmlPure3D.renderAt(state.kml.progress, initialYaw);
+
+  const slug = (state.kml.fileName || 'traced-3d').replace(/\.[^.]+$/, '').replace(/[^\w\u4e00-\u9fa5-]+/g, '_');
+  const filename = `${slug}-3d.${chosen.ext}`;
+  triggerDownload(blob, filename);
+  return filename;
+}
