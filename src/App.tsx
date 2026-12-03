@@ -131,6 +131,7 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
         lineWidth: 2.4,
         elevationScale: 1.6,
         showCurtain: true,
+        showGroundLine: true,
         curtainOpacity: 0.28,
         showMarker: true,
         showPeakLabels: true,

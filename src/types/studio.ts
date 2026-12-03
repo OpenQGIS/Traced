@@ -135,6 +135,7 @@ export interface KmlState {
   lineWidth: number;
   elevationScale: number;
   showCurtain: boolean;
+  showGroundLine: boolean;
   curtainOpacity: number;
   showMarker: boolean;
   showPeakLabels: boolean;

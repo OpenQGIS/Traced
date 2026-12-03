@@ -829,8 +829,30 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
                   <div className="divider-line" />
 
-                  {/* Row 2: Checkboxes for Annotation + Animation Behavior */}
-                  <div className="setting-row">
+                  {/* Row 2: Checkboxes for Annotation, Glass Curtain, Ground Line & Animation */}
+                  <div className="setting-row" style={{ flexWrap: 'wrap', gap: '8px 12px' }}>
+                    <label className="check-toggle">
+                      <input
+                        type="checkbox"
+                        checked={state.kml.showCurtain}
+                        onChange={() =>
+                          onUpdateKml({ showCurtain: !state.kml.showCurtain })
+                        }
+                      />
+                      <span>玻璃垂帘</span>
+                    </label>
+
+                    <label className="check-toggle">
+                      <input
+                        type="checkbox"
+                        checked={state.kml.showGroundLine}
+                        onChange={() =>
+                          onUpdateKml({ showGroundLine: !state.kml.showGroundLine })
+                        }
+                      />
+                      <span>投影线</span>
+                    </label>
+
                     <label className="check-toggle">
                       <input
                         type="checkbox"

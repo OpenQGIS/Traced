@@ -26,6 +26,7 @@ const HIDDEN_KML_FOR_MAP: KmlState = {
   lineWidth: 2,
   elevationScale: 1,
   showCurtain: false,
+  showGroundLine: false,
   curtainOpacity: 0,
   showMarker: false,
   showPeakLabels: false,

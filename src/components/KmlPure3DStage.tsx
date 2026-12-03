@@ -51,6 +51,7 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
     const groupRef = useRef<THREE.Group | null>(null);
 
     const tubeRef = useRef<THREE.Mesh | null>(null);
+    const groundTubeRef = useRef<THREE.Mesh | null>(null);
     const curtainRef = useRef<THREE.Mesh | null>(null);
     const markerRef = useRef<THREE.Group | null>(null);
     const localPtsRef = useRef<THREE.Vector3[]>([]);
@@ -142,6 +143,7 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
         });
       }
       tubeRef.current = null;
+      groundTubeRef.current = null;
       curtainRef.current = null;
       markerRef.current = null;
       localPtsRef.current = [];
@@ -263,33 +265,37 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
       tubeRef.current = tubeMesh;
       group.add(tubeMesh);
 
-      // 2. Translucent Vertical Elevation Curtain built from the EXACT same spacedPts
+      // 2. Crystal Glass Vertical Elevation Curtain (optical Fresnel rim + specular sheen, clear center)
       const n = spacedPts.length;
       const curtainPos = new Float32Array(n * 2 * 3);
-      const curtainCols = new Float32Array(n * 2 * 4);
+      const curtainUvs = new Float32Array(n * 2 * 2);
+      const curtainCols = new Float32Array(n * 2 * 3);
       const curtainIdx: number[] = [];
 
       for (let i = 0; i < n; i++) {
         const v = spacedPts[i];
         const col = kml.colorMode === 'elevation' ? elevationColor(spacedNormEles[i]) : solid;
+        const u = i / Math.max(1, n - 1);
 
         const top = i * 2;
         curtainPos[top * 3] = v.x;
         curtainPos[top * 3 + 1] = v.y;
         curtainPos[top * 3 + 2] = v.z;
-        curtainCols[top * 4] = col.r;
-        curtainCols[top * 4 + 1] = col.g;
-        curtainCols[top * 4 + 2] = col.b;
-        curtainCols[top * 4 + 3] = kml.curtainOpacity;
+        curtainUvs[top * 2] = u;
+        curtainUvs[top * 2 + 1] = 1.0;
+        curtainCols[top * 3] = col.r;
+        curtainCols[top * 3 + 1] = col.g;
+        curtainCols[top * 3 + 2] = col.b;
 
         const bot = i * 2 + 1;
         curtainPos[bot * 3] = v.x;
         curtainPos[bot * 3 + 1] = 0;
         curtainPos[bot * 3 + 2] = v.z;
-        curtainCols[bot * 4] = col.r;
-        curtainCols[bot * 4 + 1] = col.g;
-        curtainCols[bot * 4 + 2] = col.b;
-        curtainCols[bot * 4 + 3] = 0.0;
+        curtainUvs[bot * 2] = u;
+        curtainUvs[bot * 2 + 1] = 0.0;
+        curtainCols[bot * 3] = col.r;
+        curtainCols[bot * 3 + 1] = col.g;
+        curtainCols[bot * 3 + 2] = col.b;
 
         if (i < n - 1) {
           const a = i * 2;
@@ -302,18 +308,81 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
 
       const curtainGeo = new THREE.BufferGeometry();
       curtainGeo.setAttribute('position', new THREE.BufferAttribute(curtainPos, 3));
-      curtainGeo.setAttribute('color', new THREE.BufferAttribute(curtainCols, 4));
+      curtainGeo.setAttribute('uv', new THREE.BufferAttribute(curtainUvs, 2));
+      curtainGeo.setAttribute('color', new THREE.BufferAttribute(curtainCols, 3));
       curtainGeo.setIndex(curtainIdx);
+      curtainGeo.computeVertexNormals();
 
-      const curtainMat = new THREE.MeshBasicMaterial({
-        vertexColors: true,
+      const curtainMat = new THREE.ShaderMaterial({
         transparent: true,
         side: THREE.DoubleSide,
         depthWrite: false,
+        vertexShader: `
+          attribute vec3 color;
+          varying vec3 vColor;
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            vColor = color;
+            vUv = uv;
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vNormalView = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mvPos.xyz);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            vec3 N = normalize(vNormalView);
+            if (!gl_FrontFacing) N = -N;
+            vec3 V = normalize(vViewDir);
+            float ndotv = clamp(abs(dot(N, V)), 0.0, 1.0);
+
+            // Real optical glass Fresnel: ultra-clear head-on, luminous crystal edge at grazing curves
+            float fresnel = pow(1.0 - ndotv, 2.2);
+            vec3 lightDir = normalize(vec3(0.45, 0.72, 0.52));
+            float spec = pow(max(dot(N, lightDir), 0.0), 12.0);
+
+            // Crisp top & bottom glass pane edge reflection
+            float edgeRim = smoothstep(0.90, 1.0, vUv.y) * 0.22 + smoothstep(0.08, 0.0, vUv.y) * 0.10;
+
+            float alpha = clamp(0.065 + fresnel * 0.24 + spec * 0.16 + edgeRim, 0.0, 0.48);
+            vec3 glassTint = mix(vColor, vec3(1.0), 0.35 + fresnel * 0.45);
+            gl_FragColor = vec4(glassTint, alpha);
+          }
+        `,
       });
       const curtainMesh = new THREE.Mesh(curtainGeo, curtainMat);
+      curtainMesh.renderOrder = 0;
       curtainRef.current = curtainMesh;
       group.add(curtainMesh);
+
+      // 2B. Crisp Ground Projection Line at y = 0 (synced 1:1 with spacedPts)
+      const groundPts = spacedPts.map((v) => new THREE.Vector3(v.x, 0, v.z));
+      const groundCurve = new THREE.CatmullRomCurve3(groundPts);
+      const groundRadialSegs = 6;
+      const groundGeo = new THREE.TubeGeometry(
+        groundCurve,
+        tubularSegments,
+        radius * 0.44,
+        groundRadialSegs,
+        false
+      );
+      const groundMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+      });
+      const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+      groundMesh.renderOrder = 1;
+      groundTubeRef.current = groundMesh;
+      group.add(groundMesh);
 
       // 3. Animated Runner Dot (always renders cleanly ABOVE tube & curtain, no line poking into dot)
       const markerGroup = new THREE.Group();
@@ -383,6 +452,18 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
         const idxAttr = curtainRef.current.geometry.index;
         if (idxAttr) {
           curtainRef.current.geometry.setDrawRange(0, Math.min(idxAttr.count, activeSegs * 6));
+        }
+      }
+
+      if (groundTubeRef.current) {
+        groundTubeRef.current.visible = cur.visible && cur.showGroundLine;
+        const idxAttr = groundTubeRef.current.geometry.index;
+        if (idxAttr) {
+          const perSeg = 6 * 6;
+          groundTubeRef.current.geometry.setDrawRange(
+            0,
+            Math.min(idxAttr.count, activeSegs * perSeg)
+          );
         }
       }
 
@@ -515,6 +596,7 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
       kml.lineWidth,
       kml.elevationScale,
       kml.showCurtain,
+      kml.showGroundLine,
       kml.curtainOpacity,
       kml.showMarker,
       kml.showPeakLabels,
