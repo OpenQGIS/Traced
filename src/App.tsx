@@ -1075,18 +1075,32 @@ export function App() {
                 onClick={handleExportImage}
                 title="保存单张图"
               >
-                <Download size={13} />
-                存图
+                <Download size={14} />
+                <span className="save-btn-text">存图</span>
               </button>
-              <button className="save-btn" disabled={isExporting} onClick={handleExportVideo}>
-                <Video size={13} />
-                {isExporting && exportLabel ? exportLabel : '视频'}
+              <button
+                className="save-btn"
+                disabled={isExporting}
+                onClick={handleExportVideo}
+                title="导出 3D 轨迹视频"
+              >
+                <Video size={14} />
+                <span className="save-btn-text">
+                  {isExporting && exportLabel ? exportLabel : '视频'}
+                </span>
               </button>
             </>
           ) : (
-            <button className="save-btn" disabled={isExporting} onClick={handleExportImage}>
-              <Download size={13} />
-              {isExporting && exportLabel ? exportLabel : '保存'}
+            <button
+              className="save-btn"
+              disabled={isExporting}
+              onClick={handleExportImage}
+              title="保存高清图"
+            >
+              <Download size={14} />
+              <span className="save-btn-text">
+                {isExporting && exportLabel ? exportLabel : '保存'}
+              </span>
             </button>
           )}
         </div>

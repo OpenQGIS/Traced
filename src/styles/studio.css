@@ -385,6 +385,35 @@ body,
   cursor: not-allowed;
 }
 
+@media (max-width: 520px) {
+  .mobile-topbar {
+    padding: 0 8px;
+    gap: 5px;
+  }
+
+  .brand-name-btn {
+    font-size: 17px;
+  }
+
+  .subapp-pill {
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+
+  .export-group {
+    gap: 4px;
+  }
+
+  .save-btn {
+    padding: 0 9px;
+    justify-content: center;
+  }
+
+  .save-btn-text {
+    display: none;
+  }
+}
+
 /* Central Photo Stage */
 .stage-viewport {
   flex: 1;
