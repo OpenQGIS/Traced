@@ -213,12 +213,9 @@ export function buildTransparentMapStyle(
         visibility: vis(toggles.roads),
       },
       paint: {
-        'line-color': mode === 'city' ? inkSoft : inkFaint,
-        'line-opacity': (mode === 'city' ? 0.78 : 0.62) * roadsOpacity,
-        'line-width':
-          mode === 'city'
-            ? ['interpolate', ['linear'], ['zoom'], 11, 0.65, 13, 1.0, 15, 1.7]
-            : ['interpolate', ['linear'], ['zoom'], 10, 0.5, 14, 0.95],
+        'line-color': ink,
+        'line-opacity': 0.76 * roadsOpacity,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.7, 13, 1.1, 15, 1.8],
       },
     },
     // Tertiary / collector roads (medium tier for richer street grid hierarchy)
@@ -235,11 +232,8 @@ export function buildTransparentMapStyle(
       },
       paint: {
         'line-color': ink,
-        'line-opacity': (mode === 'city' ? 0.76 : 0.65) * roadsOpacity,
-        'line-width':
-          mode === 'city'
-            ? ['interpolate', ['linear'], ['zoom'], 10, 0.75, 13, 1.45, 16, 2.5]
-            : ['interpolate', ['linear'], ['zoom'], 10, 0.65, 14, 1.25],
+        'line-opacity': 0.9 * roadsOpacity,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.9, 13, 1.55, 16, 2.6],
       },
     },
     // Major roads
@@ -256,11 +250,8 @@ export function buildTransparentMapStyle(
       },
       paint: {
         'line-color': ink,
-        'line-opacity': (mode === 'city' ? 0.94 : 0.82) * roadsOpacity,
-        'line-width':
-          mode === 'city'
-            ? ['interpolate', ['linear'], ['zoom'], 10, 1.1, 13, 2.2, 16, 3.6]
-            : ['interpolate', ['linear'], ['zoom'], 9, 0.95, 13, 1.75],
+        'line-opacity': 1.0 * roadsOpacity,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.2, 13, 2.3, 16, 3.8],
       },
     },
     // Railways (dashed)
@@ -274,9 +265,9 @@ export function buildTransparentMapStyle(
         visibility: vis(toggles.railway),
       },
       paint: {
-        'line-color': inkSoft,
-        'line-opacity': roadsOpacity,
-        'line-width': 1.25,
+        'line-color': ink,
+        'line-opacity': 0.82 * roadsOpacity,
+        'line-width': 1.35,
         'line-dasharray': [3, 3],
       },
     },

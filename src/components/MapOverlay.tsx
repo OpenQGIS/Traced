@@ -229,7 +229,6 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
     if (!map) return;
     const rOp = Math.max(0, Math.min(1, mapState.roadsOpacity));
     const cOp = Math.max(0, Math.min(1, mapState.contoursOpacity));
-    const isCity = mapState.mode === 'city';
 
     const setPaintSafe = (layerId: string, prop: string, val: number) => {
       try {
@@ -241,16 +240,16 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
       }
     };
 
-    setPaintSafe('traced-roads-minor', 'line-opacity', (isCity ? 0.78 : 0.62) * rOp);
-    setPaintSafe('traced-roads-tertiary', 'line-opacity', (isCity ? 0.76 : 0.65) * rOp);
-    setPaintSafe('traced-roads-major', 'line-opacity', (isCity ? 0.94 : 0.82) * rOp);
-    setPaintSafe('traced-railway', 'line-opacity', rOp);
+    setPaintSafe('traced-roads-minor', 'line-opacity', 0.76 * rOp);
+    setPaintSafe('traced-roads-tertiary', 'line-opacity', 0.9 * rOp);
+    setPaintSafe('traced-roads-major', 'line-opacity', 1.0 * rOp);
+    setPaintSafe('traced-railway', 'line-opacity', 0.82 * rOp);
     setPaintSafe('traced-buildings', 'fill-opacity', rOp);
 
     setPaintSafe('traced-contours-minor', 'line-opacity', 0.62 * cOp);
     setPaintSafe('traced-contours-major', 'line-opacity', 0.88 * cOp);
     setPaintSafe('traced-contours-label', 'text-opacity', cOp);
-  }, [mapState.roadsOpacity, mapState.contoursOpacity, mapState.mode, mapInstanceRef]);
+  }, [mapState.roadsOpacity, mapState.contoursOpacity, mapInstanceRef]);
 
   // Update shooting-point red pin GeoJSON data in-place (zero style reload, zero camera race)
   useEffect(() => {
