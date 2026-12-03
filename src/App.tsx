@@ -3,7 +3,7 @@ import type maplibregl from 'maplibre-gl';
 import { Download, Undo2, Video } from 'lucide-react';
 import {
   formatCoordText,
-  parseSubAppFromHash,
+  parseRouteFromHash,
   type AnchorPosition,
   type BlendState,
   type CartoHudState,
@@ -15,6 +15,7 @@ import {
   type OutdoorStatsState,
   type PhotoState,
   type PolygonPoint,
+  type RouteView,
   type StudioState,
   type SubAppMode,
   type ToolMode,
@@ -29,6 +30,7 @@ import { recognize2BuluScreenshot } from './ocr/tesseractWorker';
 import { exportKmlVideo, exportStillPoster } from './utils/exporter';
 import { PhotoStage } from './components/PhotoStage';
 import { MobileControls } from './components/MobileControls';
+import { HomePortal } from './components/HomePortal';
 import type { KmlPure3DHandle } from './components/KmlPure3DStage';
 
 const STORAGE_KEY = 'traced.v1.prefs';
@@ -231,12 +233,12 @@ function extractUndoSnapshot(s: StudioState): UndoSnapshot {
 }
 
 export function App() {
+  const [routeView, setRouteView] = useState<RouteView>(() =>
+    parseRouteFromHash(window.location.hash)
+  );
   const [state, setState] = useState<StudioState>(() => {
-    const sub = parseSubAppFromHash(window.location.hash);
-    if (!window.location.hash || window.location.hash === '#') {
-      window.history.replaceState(null, '', `#/${sub}`);
-    }
-    return createInitialState(sub);
+    const initialRoute = parseRouteFromHash(window.location.hash);
+    return createInitialState(initialRoute === 'home' ? 'map' : initialRoute);
   });
 
   const [toast, setToast] = useState<string | null>(null);
@@ -434,11 +436,14 @@ export function App() {
     []
   );
 
-  // Sync URL hash <-> subApp so switching or refreshing always activates the exact sub-project
+  // Sync URL hash <-> routeView/subApp so home portal and sub-apps stay locked across reloads
   useEffect(() => {
     const onHashChange = () => {
-      const nextSub = parseSubAppFromHash(window.location.hash);
-      applySubAppTransition(nextSub);
+      const nextRoute = parseRouteFromHash(window.location.hash);
+      setRouteView(nextRoute);
+      if (nextRoute !== 'home') {
+        applySubAppTransition(nextRoute);
+      }
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -495,10 +500,18 @@ export function App() {
       if (window.location.hash !== targetHash) {
         window.history.pushState(null, '', targetHash);
       }
+      setRouteView(nextSub);
       applySubAppTransition(nextSub);
     },
     [applySubAppTransition]
   );
+
+  const handleGoHome = useCallback(() => {
+    if (window.location.hash !== '#/' && window.location.hash !== '') {
+      window.history.pushState(null, '', '#/');
+    }
+    setRouteView('home');
+  }, []);
 
   // Upload Photo + EXIF GPS auto-locate
   const handleUploadPhoto = useCallback(
@@ -905,10 +918,16 @@ export function App() {
     [handleSwitchSubApp, handleUploadKml, handleUploadPhoto]
   );
 
+  if (routeView === 'home') {
+    return <HomePortal onEnterSubApp={handleSwitchSubApp} />;
+  }
+
   return (
     <div className="mobile-shell">
       <header className="mobile-topbar">
-        <span className="brand-name">traced</span>
+        <button className="brand-name-btn" onClick={handleGoHome} title="返回首页">
+          traced
+        </button>
 
         <nav className="subapp-switcher" aria-label="子项目切换">
           {(

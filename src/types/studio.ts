@@ -1,4 +1,5 @@
 export type SubAppMode = 'map' | 'kml' | 'stats';
+export type RouteView = 'home' | SubAppMode;
 export type MapMode = 'city' | 'terrain';
 export type MapLabelLang = 'zh' | 'en' | 'bilingual';
 export type ToolMode = 'pan' | 'polygon';
@@ -193,9 +194,10 @@ export function formatCoordText(lng: number, lat: number): string {
   return `${Math.abs(lat).toFixed(4)}° ${latDir}, ${Math.abs(lng).toFixed(4)}° ${lngDir}`;
 }
 
-export function parseSubAppFromHash(hash: string): SubAppMode {
+export function parseRouteFromHash(hash: string): RouteView {
   const clean = hash.replace(/^#\/?/, '').toLowerCase().trim();
+  if (clean === 'map') return 'map';
   if (clean === 'kml' || clean === '3d') return 'kml';
   if (clean === 'stats' || clean === 'data' || clean === '2bulu') return 'stats';
-  return 'map';
+  return 'home';
 }
