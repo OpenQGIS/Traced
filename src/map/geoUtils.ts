@@ -78,11 +78,53 @@ export async function searchPlace(query: string): Promise<GeocodeResult[]> {
 
 /**
  * Reverse geocode coordinates to suggest poster title & subtitle.
+ * Uses BigDataCloud free client-side CDN first (fast & reliable on Chinese mobile networks, zero API key),
+ * falling back to OpenStreetMap Nominatim.
  */
 export async function reverseGeocode(lng: number, lat: number): Promise<GeocodeResult | null> {
+  // 1. Try BigDataCloud free client-side reverse geocode (CORS-friendly, fast CDN, Chinese locality support)
+  try {
+    const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=zh`;
+    const res = await fetch(bdcUrl, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined,
+    });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        locality?: string;
+        city?: string;
+        principalSubdivision?: string;
+        countryName?: string;
+      };
+      const primary = data.city || data.locality || data.principalSubdivision || '';
+      const subParts = [
+        data.locality && data.locality !== primary ? data.locality : '',
+        data.principalSubdivision && data.principalSubdivision !== primary
+          ? data.principalSubdivision
+          : '',
+        data.countryName && data.countryName !== primary ? data.countryName : '',
+      ].filter(Boolean);
+      if (primary) {
+        return {
+          displayName: [primary, ...subParts].join(' · '),
+          shortName: primary,
+          subtitle: subParts.slice(0, 2).join(' · '),
+          lng,
+          lat,
+        };
+      }
+    }
+  } catch {
+    // Fall through to Nominatim
+  }
+
+  // 2. Fallback to OpenStreetMap Nominatim
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=json&zoom=12&accept-language=zh-CN,en&lat=${lat}&lon=${lng}`;
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined,
+    });
     if (!res.ok) return null;
     const data = (await res.json()) as {
       display_name?: string;
@@ -99,7 +141,8 @@ export async function reverseGeocode(lng: number, lat: number): Promise<GeocodeR
     };
     const addr = data.address ?? {};
     const primary =
-      addr.natural || addr.city || addr.town || addr.county || addr.village || addr.state || 'UNKNOWN';
+      addr.natural || addr.city || addr.town || addr.county || addr.village || addr.state || '';
+    if (!primary) return null;
     const sub = [addr.suburb, addr.state, addr.country].filter(Boolean).slice(0, 2).join(' · ');
     return {
       displayName: data.display_name || primary,

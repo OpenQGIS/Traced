@@ -365,6 +365,8 @@ export function App() {
           },
           hud: {
             ...prev.hud,
+            title: prev.photo.isDemo ? '' : prev.hud.title,
+            subtitle: prev.photo.isDemo ? '' : prev.hud.subtitle,
             coordText: formatCoordText(nextCenter[0], nextCenter[1]),
           },
         };
@@ -383,8 +385,8 @@ export function App() {
             ...prev,
             hud: {
               ...prev.hud,
-              title: place.shortName.toUpperCase(),
-              subtitle: place.subtitle || prev.hud.subtitle,
+              title: place.shortName,
+              subtitle: place.subtitle || '',
             },
           }));
         }
