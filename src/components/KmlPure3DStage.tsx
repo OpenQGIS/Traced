@@ -466,15 +466,14 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
           const py = c.y * height;
           const stemH = Math.max(36, height * 0.085);
           const topY = Math.max(18, py - stemH);
-          const alignLeft = px > width * 0.68;
-          const tx = alignLeft ? px - 8 : px + 8;
-          const anchor = alignLeft ? 'end' : 'start';
+          // Always keep label consistently on the right of the stem (smooth edge clamp, never flips left/right)
+          const tx = Math.max(10, Math.min(px + 8, width - 84));
           return `
             <g>
               <line x1="${px.toFixed(1)}" y1="${py.toFixed(1)}" x2="${px.toFixed(1)}" y2="${topY.toFixed(1)}" stroke="${ink}" stroke-opacity="0.72" stroke-width="1.2" />
               <circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.6" fill="${ink}" />
-              <text x="${tx.toFixed(1)}" y="${(topY + 10).toFixed(1)}" fill="${sub}" font-size="11" font-weight="500" text-anchor="${anchor}" font-family="Inter, PingFang SC, sans-serif">▲ ${c.label}</text>
-              <text x="${tx.toFixed(1)}" y="${(topY + 26).toFixed(1)}" fill="${ink}" font-size="13" font-weight="600" text-anchor="${anchor}" font-family="JetBrains Mono, monospace">${c.value}</text>
+              <text x="${tx.toFixed(1)}" y="${(topY + 10).toFixed(1)}" fill="${sub}" font-size="11" font-weight="500" text-anchor="start" font-family="Inter, PingFang SC, sans-serif">▲ ${c.label}</text>
+              <text x="${tx.toFixed(1)}" y="${(topY + 26).toFixed(1)}" fill="${ink}" font-size="13" font-weight="600" text-anchor="start" font-family="JetBrains Mono, monospace">${c.value}</text>
             </g>
           `;
         })

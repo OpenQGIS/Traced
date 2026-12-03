@@ -86,8 +86,7 @@ export function renderCompositeFrame(
         const py = c.y * H;
         const stemH = Math.max(70 * scaleFactor, H * 0.085);
         const topY = Math.max(36 * scaleFactor, py - stemH);
-        const alignLeft = px > W * 0.68;
-        const tx = alignLeft ? px - 14 * scaleFactor : px + 14 * scaleFactor;
+        const tx = Math.max(18 * scaleFactor, Math.min(px + 14 * scaleFactor, W - 155 * scaleFactor));
 
         ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.75)' : 'rgba(17,22,29,0.72)';
         ctx.lineWidth = Math.max(1.5, 2 * scaleFactor);
@@ -101,7 +100,7 @@ export function renderCompositeFrame(
         ctx.arc(px, py, 4.5 * scaleFactor, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.textAlign = alignLeft ? 'right' : 'left';
+        ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
         ctx.fillStyle = sub;
         ctx.font = `500 ${Math.round(20 * scaleFactor)}px "Inter", "PingFang SC", sans-serif`;
