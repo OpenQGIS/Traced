@@ -1,6 +1,6 @@
 import type { StudioState } from '../types/studio';
 import type { ProjectedCallout } from '../components/KmlPure3DStage';
-import { buildStatEntries } from '../components/OutdoorStatsHUD';
+import { buildStatEntries, type StatDisplayItem } from '../components/OutdoorStatsHUD';
 import { drawStatsElevProfile, drawStatsTrack2D } from '../components/StatsTrack2D';
 import { renderBlendMaskCanvas } from './polygonMask';
 import { computeCoverSourceRect, getTargetAspect } from './cropMath';
@@ -309,44 +309,85 @@ function drawOutdoorStatsHud(
   ctx.save();
 
   if (stats.template === 'film-strip') {
-    const boxW = W - pad * 2;
-    const boxH = Math.round((hasMeta ? 64 : 42) * s);
-    const boxX = pad;
-    const boxY = H - pad - boxH;
+    const boxPadX = Math.round(W * 0.05);
+    const boxBottom = Math.round(H * 0.045);
+    const boxW = W - boxPadX * 2;
+    const metaPx = Math.round(W * 0.022);
+    const itemPx = Math.round(W * 0.027);
+    const lineGap = Math.round(itemPx * 1.48);
 
+    // Mirror preview's clean multi-row wrapping (at most 4 items per row when > 4 items)
+    const rows: StatDisplayItem[][] =
+      entries.length > 4 ? [entries.slice(0, 4), entries.slice(4)] : [entries];
+
+    const padV = Math.round(W * 0.024);
+    const metaBlockH = hasMeta ? Math.round(metaPx * 1.65) : 0;
+    const dividerGap = hasMeta ? Math.round(W * 0.016) : 0;
+    const rowsH = rows.length * lineGap;
+    const boxH = padV * 2 + metaBlockH + dividerGap + rowsH;
+    const boxX = boxPadX;
+    const boxY = H - boxBottom - boxH;
+    const radius = Math.round(W * 0.016);
+
+    // Soft frosted backdrop behind the film-strip box (matches CSS backdrop-filter: blur(8px))
     clearShadow();
+    const sw = Math.max(24, Math.round(boxW / 12));
+    const sh = Math.max(12, Math.round(boxH / 12));
+    const blurSmall = document.createElement('canvas');
+    blurSmall.width = sw;
+    blurSmall.height = sh;
+    const bsCtx = blurSmall.getContext('2d');
+    if (bsCtx) {
+      bsCtx.imageSmoothingEnabled = true;
+      bsCtx.imageSmoothingQuality = 'high';
+      bsCtx.drawImage(ctx.canvas, boxX, boxY, boxW, boxH, 0, 0, sw, sh);
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(boxX, boxY, boxW, boxH, radius);
+      ctx.clip();
+      ctx.drawImage(blurSmall, boxX, boxY, boxW, boxH);
+      ctx.restore();
+    }
+
     ctx.fillStyle = isLight ? 'rgba(12, 16, 22, 0.46)' : 'rgba(255, 255, 255, 0.68)';
     ctx.strokeStyle = isLight ? 'rgba(255, 255, 255, 0.24)' : 'rgba(17, 22, 29, 0.18)';
     ctx.lineWidth = Math.max(1, s);
     ctx.beginPath();
-    ctx.roundRect(boxX, boxY, boxW, boxH, Math.round(7 * s));
+    ctx.roundRect(boxX, boxY, boxW, boxH, radius);
     ctx.fill();
     ctx.stroke();
 
+    let curY = boxY + padV;
     if (hasMeta) {
       applyTextShadow();
       ctx.fillStyle = inkMuted;
-      ctx.font = `500 ${Math.round(12 * s)}px "JetBrains Mono", "PingFang SC", sans-serif`;
+      ctx.font = `500 ${metaPx}px "JetBrains Mono", "PingFang SC", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(metaLine, W / 2, boxY + Math.round(16 * s));
+      ctx.fillText(metaLine, W / 2, curY + metaBlockH * 0.42);
+      curY += metaBlockH;
 
       clearShadow();
-      ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.26)' : 'rgba(17,22,29,0.22)';
+      ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.28)' : 'rgba(17,22,29,0.22)';
       ctx.lineWidth = Math.max(1, s);
       ctx.beginPath();
-      ctx.moveTo(boxX + Math.round(14 * s), boxY + Math.round(29 * s));
-      ctx.lineTo(boxX + boxW - Math.round(14 * s), boxY + Math.round(29 * s));
+      ctx.moveTo(boxX + Math.round(W * 0.025), curY);
+      ctx.lineTo(boxX + boxW - Math.round(W * 0.025), curY);
       ctx.stroke();
+      curY += dividerGap;
     }
 
     applyTextShadow();
-    const text = entries.map((e) => `${e.value}${e.unit ? ' ' + e.unit.toUpperCase() : ''}`).join('  ·  ');
     ctx.fillStyle = ink;
-    ctx.font = `500 ${Math.round((isDetailed ? 13 : 15) * s)}px "JetBrains Mono", monospace`;
+    ctx.font = `500 ${itemPx}px "JetBrains Mono", monospace`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ctx.fillText(text, W / 2, hasMeta ? boxY + Math.round(46 * s) : boxY + boxH / 2);
+    rows.forEach((row, rIdx) => {
+      const text = row
+        .map((e) => `${e.value}${e.unit ? ' ' + e.unit.toUpperCase() : ''}`)
+        .join('  ·  ');
+      ctx.fillText(text, W / 2, curY + rIdx * lineGap + lineGap * 0.5);
+    });
   } else if (stats.template === 'editorial-grid') {
     const cols = isDetailed ? Math.min(4, Math.ceil(entries.length / 2)) : entries.length;
     const rows = Math.ceil(entries.length / cols);
