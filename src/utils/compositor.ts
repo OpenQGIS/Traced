@@ -1,6 +1,6 @@
 import type { StudioState } from '../types/studio';
 import type { ProjectedCallout } from '../components/KmlPure3DStage';
-import { renderPolygonMaskCanvas } from './polygonMask';
+import { renderBlendMaskCanvas } from './polygonMask';
 import { computeCoverSourceRect, getTargetAspect } from './cropMath';
 
 export interface CompositeInput {
@@ -57,12 +57,7 @@ export function renderCompositeFrame(
     if (octx) {
       octx.drawImage(mapCanvas, 0, 0, W, H);
 
-      const polyMask = renderPolygonMaskCanvas(
-        state.blend.polygon,
-        W,
-        H,
-        state.blend.featherSize
-      );
+      const polyMask = renderBlendMaskCanvas(state.blend, W, H);
       octx.globalCompositeOperation = 'destination-in';
       octx.drawImage(polyMask, 0, 0, W, H);
 

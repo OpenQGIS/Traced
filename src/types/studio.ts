@@ -27,6 +27,14 @@ export interface PolygonPoint {
   y: number;
 }
 
+export type MaskShapeType = 'polygon' | 'circle';
+
+export interface CircleMask {
+  cx: number; // 0..1 normalized X
+  cy: number; // 0..1 normalized Y
+  radius: number; // normalized to min(width, height) so circle stays truly round
+}
+
 export interface PhotoState {
   src: string;
   name: string;
@@ -74,6 +82,8 @@ export interface MapState {
 export interface BlendState {
   opacity: number;
   featherSize: number; // 0..0.5 soft edge blur ratio
+  maskType: MaskShapeType;
+  circle: CircleMask;
   polygon: PolygonPoint[];
   selectedVertexIndex: number | null;
 }

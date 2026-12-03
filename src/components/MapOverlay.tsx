@@ -4,13 +4,13 @@ import type { KmlState, MapState } from '../types/studio';
 import { buildTransparentMapStyle } from '../map/styles';
 import { KmlThreeCustomLayer } from '../map/kmlThreeLayer';
 import { updateClippedWaterways } from '../map/waterwayClipper';
-import { getPolygonVisualCenter } from '../utils/polygonMask';
-import type { PolygonPoint } from '../types/studio';
+import { getMaskVisualCenter } from '../utils/polygonMask';
+import type { BlendState } from '../types/studio';
 
 interface MapOverlayProps {
   mapState: MapState;
   kmlState: KmlState;
-  polygon: PolygonPoint[];
+  blend: Pick<BlendState, 'maskType' | 'circle' | 'polygon'>;
   textColor: 'light' | 'dark';
   interactive: boolean;
   cameraCommand: {
@@ -35,7 +35,7 @@ interface MapOverlayProps {
 export const MapOverlay: React.FC<MapOverlayProps> = ({
   mapState,
   kmlState,
-  polygon,
+  blend,
   textColor,
   interactive,
   cameraCommand,
@@ -48,8 +48,8 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
   kmlStateRef.current = kmlState;
   const pinCoordRef = useRef(mapState.pinCoord);
   pinCoordRef.current = mapState.pinCoord;
-  const polygonRef = useRef(polygon);
-  polygonRef.current = polygon;
+  const blendRef = useRef(blend);
+  blendRef.current = blend;
   const didMountStyleRef = useRef(false);
 
   const syncPinSource = (map: maplibregl.Map, coord: [number, number]) => {
@@ -259,7 +259,7 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
       try {
         map.resize();
         const container = map.getContainer();
-        const vc = getPolygonVisualCenter(polygonRef.current);
+        const vc = getMaskVisualCenter(blendRef.current);
         const offsetX = (vc.x - 0.5) * container.clientWidth;
         const offsetY = (vc.y - 0.5) * container.clientHeight;
 

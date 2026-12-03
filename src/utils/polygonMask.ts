@@ -1,6 +1,12 @@
-import type { PolygonPoint } from '../types/studio';
+import type { BlendState, CircleMask, PolygonPoint } from '../types/studio';
 
 export type MaskShapePreset = 'sky' | 'rect' | 'circle' | 'full';
+
+export const DEFAULT_CIRCLE_MASK: CircleMask = {
+  cx: 0.5,
+  cy: 0.36,
+  radius: 0.34,
+};
 
 export const DEFAULT_SKY_POLYGON: PolygonPoint[] = [
   { x: 0, y: 0 },
@@ -12,9 +18,16 @@ export const DEFAULT_SKY_POLYGON: PolygonPoint[] = [
 ];
 
 /**
- * Compute the visual bounding-box center [0..1, 0..1] of a polygon mask,
+ * Compute the visual bounding-box center [0..1, 0..1] of the active mask (circle or polygon),
  * so MapLibre can place the GPS pin / track dead-center inside the visible mask shape.
  */
+export function getMaskVisualCenter(blend: Pick<BlendState, 'maskType' | 'circle' | 'polygon'>): PolygonPoint {
+  if (blend.maskType === 'circle') {
+    return { x: blend.circle.cx, y: blend.circle.cy };
+  }
+  return getPolygonVisualCenter(blend.polygon);
+}
+
 export function getPolygonVisualCenter(points: PolygonPoint[]): PolygonPoint {
   if (!points || points.length < 3) return { x: 0.5, y: 0.5 };
   let minX = Infinity,
@@ -131,4 +144,53 @@ export function renderPolygonMaskCanvas(
   ctx.restore();
 
   return canvas;
+}
+
+/**
+ * Render a smooth, mathematically true feathered circle mask canvas.
+ */
+export function renderCircleMaskCanvas(
+  circle: CircleMask,
+  width: number,
+  height: number,
+  featherSize: number
+): HTMLCanvasElement {
+  const w = Math.max(2, Math.round(width));
+  const h = Math.max(2, Math.round(height));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  const blurPx = Math.round(Math.max(0, featherSize) * Math.min(w, h) * 0.14);
+  const cx = circle.cx * w;
+  const cy = circle.cy * h;
+  const r = Math.max(12, circle.radius * Math.min(w, h));
+
+  ctx.save();
+  if (blurPx > 0) {
+    ctx.filter = `blur(${blurPx}px)`;
+  }
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  return canvas;
+}
+
+/**
+ * Unified mask canvas renderer supporting both editable polygon and 2-handle true circle.
+ */
+export function renderBlendMaskCanvas(
+  blend: Pick<BlendState, 'maskType' | 'circle' | 'polygon' | 'featherSize'>,
+  width: number,
+  height: number
+): HTMLCanvasElement {
+  if (blend.maskType === 'circle') {
+    return renderCircleMaskCanvas(blend.circle, width, height, blend.featherSize);
+  }
+  return renderPolygonMaskCanvas(blend.polygon, width, height, blend.featherSize);
 }

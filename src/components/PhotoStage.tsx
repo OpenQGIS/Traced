@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type maplibregl from 'maplibre-gl';
 import { ImagePlus } from 'lucide-react';
-import type { PolygonPoint, StudioState } from '../types/studio';
+import type { CircleMask, PolygonPoint, StudioState } from '../types/studio';
 import type { KmlThreeCustomLayer } from '../map/kmlThreeLayer';
-import { renderPolygonMaskCanvas } from '../utils/polygonMask';
+import { renderBlendMaskCanvas } from '../utils/polygonMask';
 import { getTargetAspect } from '../utils/cropMath';
 import { MapOverlay } from './MapOverlay';
 import { PolygonMaskEditor } from './PolygonMaskEditor';
@@ -62,6 +62,7 @@ interface PhotoStageProps {
     pitch: number;
   }) => void;
   onPolygonChange: (points: PolygonPoint[], selectedIndex: number | null) => void;
+  onCircleChange: (circle: CircleMask) => void;
   onKmlOrbit: (yawDeg: number, tiltDeg: number) => void;
   onKmlMove: (offsetX: number, offsetY: number) => void;
   onKmlScale: (scale: number) => void;
@@ -77,6 +78,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
   kmlPure3DRef,
   onCameraChange,
   onPolygonChange,
+  onCircleChange,
   onKmlOrbit,
   onKmlMove,
   onKmlScale,
@@ -115,14 +117,16 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
   const polygonMaskUrl = useMemo(() => {
     const maskW = Math.max(120, Math.round(stageSize.width * 0.75));
     const maskH = Math.max(120, Math.round(stageSize.height * 0.75));
-    const canvas = renderPolygonMaskCanvas(
-      state.blend.polygon,
-      maskW,
-      maskH,
-      state.blend.featherSize
-    );
+    const canvas = renderBlendMaskCanvas(state.blend, maskW, maskH);
     return canvas.toDataURL('image/png');
-  }, [state.blend.polygon, state.blend.featherSize, stageSize.width, stageSize.height]);
+  }, [
+    state.blend.maskType,
+    state.blend.circle,
+    state.blend.polygon,
+    state.blend.featherSize,
+    stageSize.width,
+    stageSize.height,
+  ]);
 
   useEffect(() => {
     if (!showMap) return;
@@ -173,7 +177,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           <MapOverlay
             mapState={state.map}
             kmlState={HIDDEN_KML_FOR_MAP}
-            polygon={state.blend.polygon}
+            blend={state.blend}
             textColor={state.hud.textColor}
             interactive={showMap && state.tool === 'pan'}
             cameraCommand={cameraCommand}
@@ -197,14 +201,17 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           />
         )}
 
-        {/* 3. Polygon Boundary Node Editor (only in #/map) */}
+        {/* 3. Polygon / 2-Handle Circle Boundary Editor (only in #/map) */}
         <PolygonMaskEditor
           active={showMap && state.tool === 'polygon'}
+          maskType={state.blend.maskType}
+          circle={state.blend.circle}
           points={state.blend.polygon}
           selectedIndex={state.blend.selectedVertexIndex}
           width={stageSize.width}
           height={stageSize.height}
           onChange={onPolygonChange}
+          onCircleChange={onCircleChange}
         />
 
         {/* 4. Title & Logo Watermark HUD */}

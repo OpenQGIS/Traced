@@ -15,7 +15,11 @@ import {
   Sun,
   Moon,
 } from 'lucide-react';
-import { buildPresetPolygon, type MaskShapePreset } from '../utils/polygonMask';
+import {
+  DEFAULT_CIRCLE_MASK,
+  buildPresetPolygon,
+  type MaskShapePreset,
+} from '../utils/polygonMask';
 import {
   CROP_ASPECT_OPTIONS,
   computeCoverSourceRect,
@@ -309,13 +313,25 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 ).map(([preset, label]) => (
                   <button
                     key={preset}
-                    className="pill-btn"
+                    className={`pill-btn ${
+                      preset === 'circle' && state.blend.maskType === 'circle' ? 'active' : ''
+                    }`}
                     onClick={() => {
+                      if (preset === 'circle') {
+                        onUpdateBlend({
+                          maskType: 'circle',
+                          circle: { ...DEFAULT_CIRCLE_MASK },
+                          selectedVertexIndex: null,
+                          featherSize: 0.04,
+                        });
+                        return;
+                      }
                       const aspect = state.photo.width / Math.max(1, state.photo.height);
                       onUpdateBlend({
+                        maskType: 'polygon',
                         polygon: buildPresetPolygon(preset, aspect),
                         selectedVertexIndex: null,
-                        featherSize: preset === 'circle' || preset === 'rect' ? 0.06 : 0.28,
+                        featherSize: preset === 'rect' ? 0.05 : 0.28,
                       });
                     }}
                   >
@@ -337,31 +353,34 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 <span className="val-mono">{Math.round(state.blend.featherSize * 100)}%</span>
               </div>
               <div className="pill-row">
-                <button
-                  className="pill-btn"
-                  disabled={
-                    state.blend.selectedVertexIndex === null || state.blend.polygon.length <= 3
-                  }
-                  onClick={() => {
-                    if (
-                      state.blend.selectedVertexIndex === null ||
-                      state.blend.polygon.length <= 3
-                    ) {
-                      return;
+                {state.blend.maskType === 'polygon' && (
+                  <button
+                    className="pill-btn"
+                    disabled={
+                      state.blend.selectedVertexIndex === null || state.blend.polygon.length <= 3
                     }
-                    const next = state.blend.polygon.filter(
-                      (_, i) => i !== state.blend.selectedVertexIndex
-                    );
-                    onUpdateBlend({ polygon: next, selectedVertexIndex: null });
-                  }}
-                >
-                  <Trash2 size={13} style={{ marginRight: 4 }} />
-                  删选中点
-                </button>
+                    onClick={() => {
+                      if (
+                        state.blend.selectedVertexIndex === null ||
+                        state.blend.polygon.length <= 3
+                      ) {
+                        return;
+                      }
+                      const next = state.blend.polygon.filter(
+                        (_, i) => i !== state.blend.selectedVertexIndex
+                      );
+                      onUpdateBlend({ polygon: next, selectedVertexIndex: null });
+                    }}
+                  >
+                    <Trash2 size={13} style={{ marginRight: 4 }} />
+                    删选中点
+                  </button>
+                )}
                 <button
                   className="pill-btn"
                   onClick={() =>
                     onUpdateBlend({
+                      maskType: 'polygon',
                       polygon: buildPresetPolygon('sky'),
                       selectedVertexIndex: null,
                       featherSize: 0.28,
@@ -372,7 +391,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   重置边界
                 </button>
               </div>
-              <div className="hint-line">选预设形状后仍可拖动白点微调 · 点「+」新增节点</div>
+              <div className="hint-line">
+                {state.blend.maskType === 'circle'
+                  ? '拖动圆心移动位置 · 拖动右侧黄点调大小'
+                  : '拖动白点贴合天际线 · 点「+」新增节点'}
+              </div>
             </div>
           ) : mapPanel === 'style' ? (
             <div className="simple-card">

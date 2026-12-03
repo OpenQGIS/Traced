@@ -7,9 +7,11 @@ import {
   type AnchorPosition,
   type BlendState,
   type CartoHudState,
+  type CircleMask,
   type KmlState,
   type MapLabelLang,
   type MapMode,
+  type MaskShapeType,
   type OutdoorStatsState,
   type PhotoState,
   type PolygonPoint,
@@ -19,7 +21,7 @@ import {
   type WatermarkState,
 } from './types/studio';
 import { createDemoBackdropDataUrl } from './utils/demoPhoto';
-import { DEFAULT_SKY_POLYGON } from './utils/polygonMask';
+import { DEFAULT_CIRCLE_MASK, DEFAULT_SKY_POLYGON } from './utils/polygonMask';
 import { extractPhotoExif, reverseGeocode, type GeocodeResult } from './map/geoUtils';
 import { buildDemoLakeToyaKml, parseTrackFileText } from './map/kmlParser';
 import type { KmlThreeCustomLayer } from './map/kmlThreeLayer';
@@ -36,6 +38,8 @@ interface PersistedPrefs {
   labelLang?: MapLabelLang;
   opacity?: number;
   featherSize?: number;
+  maskType?: MaskShapeType;
+  circle?: CircleMask;
   polygon?: PolygonPoint[];
   textColor?: 'light' | 'dark';
   titlePosition?: AnchorPosition;
@@ -94,6 +98,8 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
     blend: {
       opacity: prefs.opacity ?? 0.88,
       featherSize: prefs.featherSize ?? 0.28,
+      maskType: prefs.maskType ?? 'polygon',
+      circle: prefs.circle ?? { ...DEFAULT_CIRCLE_MASK },
       polygon:
         Array.isArray(prefs.polygon) && prefs.polygon.length >= 3
           ? prefs.polygon
@@ -282,6 +288,8 @@ export function App() {
       labelLang: state.map.labelLang,
       opacity: state.blend.opacity,
       featherSize: state.blend.featherSize,
+      maskType: state.blend.maskType,
+      circle: state.blend.circle,
       polygon: state.blend.polygon,
       textColor: state.hud.textColor,
       titlePosition: state.hud.titlePosition,
@@ -305,6 +313,8 @@ export function App() {
     state.map.labelLang,
     state.blend.opacity,
     state.blend.featherSize,
+    state.blend.maskType,
+    state.blend.circle,
     state.blend.polygon,
     state.hud.textColor,
     state.hud.titlePosition,
@@ -821,6 +831,12 @@ export function App() {
             setState((prev) => ({
               ...prev,
               blend: { ...prev.blend, polygon, selectedVertexIndex },
+            }))
+          }
+          onCircleChange={(circle) =>
+            setState((prev) => ({
+              ...prev,
+              blend: { ...prev.blend, circle },
             }))
           }
           onKmlOrbit={(yawDeg, tiltDeg) =>
