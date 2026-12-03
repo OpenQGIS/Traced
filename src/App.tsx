@@ -827,6 +827,14 @@ export function App() {
     [issueCameraCommand]
   );
 
+  const handleRecenterPin = useCallback(() => {
+    issueCameraCommand({
+      type: 'jump',
+      center: state.map.pinCoord,
+    });
+    showToast('已将定位点居中到地图框内');
+  }, [issueCameraCommand, showToast, state.map.pinCoord]);
+
   const handleToggleMap3D = useCallback(() => {
     const turningOn = !(state.map.pitch > 5 || state.map.terrain3D);
     const nextPitch = turningOn ? 55 : 0;
@@ -1021,6 +1029,7 @@ export function App() {
           onToolChange={(tool: ToolMode) => setState((prev) => ({ ...prev, tool }))}
           onSwitchMapMode={handleSwitchMapMode}
           onToggleMap3D={handleToggleMap3D}
+          onRecenterPin={handleRecenterPin}
           onChangeLabelLang={(labelLang: MapLabelLang) =>
             setState((prev) => ({ ...prev, map: { ...prev.map, labelLang } }))
           }

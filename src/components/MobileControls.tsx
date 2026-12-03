@@ -3,6 +3,7 @@ import {
   ImagePlus,
   Crop,
   Search,
+  LocateFixed,
   Pentagon,
   Hand,
   Trash2,
@@ -59,6 +60,7 @@ interface MobileControlsProps {
   onToolChange: (tool: ToolMode) => void;
   onSwitchMapMode: (mode: MapMode) => void;
   onToggleMap3D: () => void;
+  onRecenterPin: () => void;
   onChangeLabelLang: (lang: MapLabelLang) => void;
   onSelectGeocode: (result: GeocodeResult) => void;
   onCameraSlider: (patch: { pitch?: number }) => void;
@@ -79,6 +81,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onToolChange,
   onSwitchMapMode,
   onToggleMap3D,
+  onRecenterPin,
   onChangeLabelLang,
   onSelectGeocode,
   onCameraSlider,
@@ -378,6 +381,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 )}
                 <button
                   className="pill-btn"
+                  onClick={onRecenterPin}
+                >
+                  <LocateFixed size={13} style={{ marginRight: 4 }} />
+                  定位居中
+                </button>
+                <button
+                  className="pill-btn"
                   onClick={() =>
                     onUpdateBlend({
                       maskType: 'polygon',
@@ -417,6 +427,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   onClick={onToggleMap3D}
                 >
                   3D视角
+                </button>
+                <button
+                  className="pill-btn icon-only"
+                  title="定位点快速居中到地图框内"
+                  onClick={onRecenterPin}
+                >
+                  <LocateFixed size={15} />
                 </button>
                 <button
                   className="pill-btn icon-only"
