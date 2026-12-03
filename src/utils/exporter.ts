@@ -1,4 +1,5 @@
 import type maplibregl from 'maplibre-gl';
+import { GIFEncoder, quantize, applyPalette } from 'gifenc';
 import type { StudioState } from '../types/studio';
 import type { KmlPure3DHandle } from '../components/KmlPure3DStage';
 import { renderCompositeFrame } from './compositor';
@@ -310,4 +311,137 @@ export async function exportKmlVideo(options: {
   const filename = `${slug}-3d.${chosen.ext}`;
   downloadBlobFile(blob, filename);
   return filename;
+}
+
+/**
+ * Export an animated 3D KML trajectory as a lightweight looping GIF (pure frontend via gifenc).
+ * Sweet-spot resolution (maxEdge 640px, 12fps) keeps file size ~2-5MB and directly compatible
+ * with mobile long-press save-to-album & WeChat sharing.
+ */
+export async function exportKmlGif(options: {
+  state: StudioState;
+  kmlPure3D: KmlPure3DHandle;
+  onProgress: (ratio: number) => void;
+}): Promise<ExportedPosterResult> {
+  const { state, kmlPure3D, onProgress } = options;
+  const [img, watermarkImg] = await Promise.all([
+    loadImageElement(state.photo.src),
+    tryLoadWatermark(state.hud.watermark.src),
+  ]);
+
+  const targetAspect = getTargetAspect(state.photo);
+  const { W, H } = computeExportDimensions(
+    img.naturalWidth,
+    img.naturalHeight,
+    targetAspect,
+    640,
+    true
+  );
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('无法创建 GIF 导出画布');
+
+  const fps = 12;
+  const totalFrames = Math.max(24, Math.min(108, Math.round(state.kml.durationSec * fps)));
+  const frameDelayMs = Math.round(1000 / fps);
+  const initialYaw = state.kml.yawDeg;
+  const mode = state.kml.cameraMode;
+
+  const gif = GIFEncoder();
+
+  for (let i = 0; i < totalFrames; i++) {
+    const t = totalFrames > 1 ? i / (totalFrames - 1) : 1;
+    const progress = mode === 'orbit' ? 1 : Math.max(0.01, t);
+    const yawDeg =
+      mode === 'orbit'
+        ? initialYaw + t * 360
+        : mode === 'grow-orbit'
+          ? initialYaw + t * 65
+          : initialYaw;
+
+    const callouts = kmlPure3D.renderAt(progress, yawDeg);
+    const frameState: StudioState = {
+      ...state,
+      kml: { ...state.kml, progress, yawDeg },
+    };
+
+    renderCompositeFrame(ctx, {
+      state: frameState,
+      photoImage: img,
+      mapCanvas: null,
+      kml3dCanvas: kmlPure3D.getCanvas(),
+      kmlCallouts: callouts,
+      watermarkImage: watermarkImg,
+      targetWidth: W,
+      targetHeight: H,
+    });
+
+    const rgba = ctx.getImageData(0, 0, W, H).data;
+    const palette = quantize(rgba, 256, { format: 'rgb444' });
+    const index = applyPalette(rgba, palette, 'rgb444');
+    const delay = i === totalFrames - 1 ? 850 : frameDelayMs;
+
+    gif.writeFrame(index, W, H, {
+      palette,
+      delay,
+      repeat: 0,
+    });
+
+    onProgress((i + 1) / totalFrames);
+    if (i % 3 === 0) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  gif.finish();
+  kmlPure3D.renderAt(state.kml.progress, initialYaw);
+
+  const bytes = gif.bytes();
+  const safeCopy = new Uint8Array(bytes.byteLength);
+  safeCopy.set(bytes);
+  const blob = new Blob([safeCopy], { type: 'image/gif' });
+  const slug = (state.kml.fileName || 'traced-3d')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^\w\u4e00-\u9fa5-]+/g, '_');
+  const filename = `${slug}-3d.gif`;
+  const url = URL.createObjectURL(blob);
+  return { blob, url, filename, width: W, height: H };
+}
+
+/**
+ * Losslessly rotate the current background photo by +90 or -90 degrees into a fresh Blob URL,
+ * returning swapped dimensions so cropping, preview, and PNG/video/GIF export stay 100% native.
+ */
+export async function rotatePhotoSource(
+  src: string,
+  deltaDeg: 90 | -90
+): Promise<{ url: string; width: number; height: number }> {
+  const img = await loadImageElement(src);
+  const w = img.naturalWidth || 1200;
+  const h = img.naturalHeight || 1600;
+  const canvas = document.createElement('canvas');
+  canvas.width = h;
+  canvas.height = w;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('无法旋转背景图');
+
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((deltaDeg * Math.PI) / 180);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (b) => (b ? resolve(b) : reject(new Error('旋转导出失败'))),
+      'image/jpeg',
+      0.95
+    );
+  });
+  return {
+    url: URL.createObjectURL(blob),
+    width: canvas.width,
+    height: canvas.height,
+  };
 }

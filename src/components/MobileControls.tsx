@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
   ImagePlus,
-  Crop,
   Map as MapIcon,
   Pentagon,
   Type,
@@ -9,10 +8,12 @@ import {
   LocateFixed,
   Trash2,
   RotateCcw,
+  RotateCw,
   Route,
   Sparkles,
   Play,
   Pause,
+  Film,
   Sliders,
   Compass,
   Sun,
@@ -74,11 +75,11 @@ const SECTOR_CORNER_OPTIONS: Array<[SectorCorner, string]> = [
 ];
 
 const SHEET_TITLES: Record<ControlSheet, string> = {
-  media: '导入素材',
+  media: '背景图与裁切',
   map: '地图样式与定位',
   boundary: '地图框边界',
   text: '文字与 Logo 水印',
-  crop: '照片比例裁剪',
+  crop: '背景图与裁切',
   'kml-track': '3D 轨迹与动画',
   'kml-view': '3D 视角与位置',
   'stats-style': '运动数据排版',
@@ -89,8 +90,12 @@ interface MobileControlsProps {
   state: StudioState;
   activeSheet: ControlSheet | null;
   ocrStatus: { running: boolean; progress: number; message: string };
+  isExporting: boolean;
+  exportLabel: string;
   onSelectSheet: (sheet: ControlSheet | null) => void;
   onUploadPhoto: (file: File) => void;
+  onRotatePhoto: (deltaDeg: 90 | -90) => void;
+  onExportGif: () => void;
   onUpdatePhoto: (patch: Partial<PhotoState>) => void;
   onUploadKml: (file: File) => void;
   onLoadDemoKml: () => void;
@@ -111,8 +116,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   state,
   activeSheet,
   ocrStatus,
+  isExporting,
+  exportLabel,
   onSelectSheet,
   onUploadPhoto,
+  onRotatePhoto,
+  onExportGif,
   onUpdatePhoto,
   onUploadKml,
   onLoadDemoKml,
@@ -238,8 +247,8 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           </div>
 
           <div className="sheet-body">
-            {/* SHEET: MEDIA IMPORT (PHOTO / TRACK / OCR SCREENSHOT) */}
-            {activeSheet === 'media' && (
+            {/* SHEET: BACKGROUND PHOTO (IMPORT + ROTATE + ASPECT CROP — unified across all 3 sub-apps) */}
+            {(activeSheet === 'media' || activeSheet === 'crop') && (
               <div className="simple-card">
                 <div className="pill-row">
                   <button
@@ -247,48 +256,28 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                     onClick={() => photoInputRef.current?.click()}
                   >
                     <ImagePlus size={14} />
-                    {state.photo.isDemo ? '导入背景照片' : '更换背景照片'}
+                    {state.photo.isDemo ? '导入背景图' : '更换背景图'}
                   </button>
-
-                  {(state.subApp === 'kml' || state.subApp === 'stats') && (
-                    <>
-                      <button
-                        className="pill-btn"
-                        onClick={() => kmlInputRef.current?.click()}
-                      >
-                        <Route size={14} />
-                        导入轨迹
-                      </button>
-                      <button
-                        className="pill-btn"
-                        style={{ flex: '0 0 auto', padding: '0 10px' }}
-                        onClick={onLoadDemoKml}
-                      >
-                        <Sparkles size={13} />
-                        示例
-                      </button>
-                    </>
-                  )}
+                  <button
+                    className="pill-btn"
+                    style={{ flex: '0 0 auto', padding: '0 10px' }}
+                    title="逆时针旋转 90°"
+                    onClick={() => onRotatePhoto(-90)}
+                  >
+                    <RotateCcw size={13} />
+                    左旋
+                  </button>
+                  <button
+                    className="pill-btn"
+                    style={{ flex: '0 0 auto', padding: '0 10px' }}
+                    title="顺时针旋转 90°"
+                    onClick={() => onRotatePhoto(90)}
+                  >
+                    <RotateCw size={13} />
+                    右旋
+                  </button>
                 </div>
 
-                <div className="hint-text">
-                  {state.photo.isDemo
-                    ? '当前为示例背景图，点击上方按钮导入你的照片'
-                    : `当前照片：${state.photo.name}（${state.photo.width}×${state.photo.height}）`}
-                  {state.subApp === 'map' && state.photo.exifGps ? ' · 已自动读取 EXIF GPS' : ''}
-                  {(state.subApp === 'kml' || state.subApp === 'stats') && state.kml.loaded
-                    ? ` · 轨迹：${state.kml.fileName || '已加载'}（${state.kml.stats.distanceKm.toFixed(1)} km）`
-                    : ''}
-                  {state.subApp === 'stats' && !state.kml.loaded
-                    ? ' · 导入 KML/GPX 可自动填充里程/爬升并叠加 2D 轨迹'
-                    : ''}
-                </div>
-              </div>
-            )}
-
-            {/* SHEET: CROP */}
-            {activeSheet === 'crop' && (
-              <div className="simple-card">
                 <div className="pill-row">
                   {CROP_ASPECT_OPTIONS.map((opt) => (
                     <button
@@ -307,6 +296,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                     </button>
                   ))}
                 </div>
+
                 {cropInfo.axis !== 'none' && (
                   <div className="slider-row">
                     <span>{cropInfo.axis === 'x' ? '左右裁切' : '上下裁切'}</span>
@@ -321,7 +311,9 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                       }
                       onChange={(e) => {
                         const v = parseFloat(e.target.value);
-                        onUpdatePhoto(cropInfo.axis === 'x' ? { cropOffsetX: v } : { cropOffsetY: v });
+                        onUpdatePhoto(
+                          cropInfo.axis === 'x' ? { cropOffsetX: v } : { cropOffsetY: v }
+                        );
                       }}
                     />
                     <span className="val-mono">
@@ -333,6 +325,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                     </span>
                   </div>
                 )}
+
+                <div className="hint-text">
+                  {state.photo.isDemo
+                    ? '当前为示例背景图，点击上方导入你的照片'
+                    : `${state.photo.name} · ${state.photo.width}×${state.photo.height}`}
+                  {state.subApp === 'map' && state.photo.exifGps ? ' · 已读取 EXIF GPS' : ''}
+                </div>
               </div>
             )}
 
@@ -905,15 +904,15 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                     </div>
                   </div>
 
-                  {/* Row 3: Play + Duration unified row */}
-                  <div className="setting-row">
+                  {/* Row 3: Play + Duration + GIF Export unified row */}
+                  <div className="setting-row" style={{ gap: 6 }}>
                     <button
                       className={`play-cta ${state.kml.isPlaying ? 'playing' : ''}`}
-                      disabled={!state.kml.loaded}
+                      disabled={!state.kml.loaded || isExporting}
                       onClick={() => onUpdateKml({ isPlaying: !state.kml.isPlaying })}
                     >
                       {state.kml.isPlaying ? <Pause size={13} /> : <Play size={13} />}
-                      {state.kml.isPlaying ? '暂停' : '播放预览'}
+                      {state.kml.isPlaying ? '暂停' : '播放'}
                     </button>
 
                     <div className="seg-switch">
@@ -921,12 +920,24 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                         <button
                           key={sec}
                           className={`seg-opt ${state.kml.durationSec === sec ? 'active' : ''}`}
+                          style={{ padding: '0 7px' }}
                           onClick={() => onUpdateKml({ durationSec: sec })}
                         >
                           {sec}s
                         </button>
                       ))}
                     </div>
+
+                    <button
+                      className="btn-compact"
+                      style={{ height: 30, padding: '0 8px' }}
+                      disabled={!state.kml.loaded || isExporting}
+                      onClick={onExportGif}
+                      title="导出 3D 轨迹 GIF 动图（手机端可长按存相册）"
+                    >
+                      <Film size={13} />
+                      {isExporting && exportLabel.startsWith('GIF') ? exportLabel : 'GIF'}
+                    </button>
                   </div>
                 </div>
               );
@@ -1179,6 +1190,26 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
               return (
                 <div className="simple-card">
+                  <div className="setting-row">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <button
+                        className="btn-compact"
+                        style={{
+                          height: 28,
+                          borderColor: 'var(--accent)',
+                          color: 'var(--accent)',
+                        }}
+                        onClick={() => kmlInputRef.current?.click()}
+                      >
+                        <Route size={13} />
+                        导入 KML / GPX 算数据
+                      </button>
+                      <button className="link-subtle" onClick={onLoadDemoKml}>
+                        <Sparkles size={12} style={{ verticalAlign: '-2px', marginRight: 2 }} />
+                        示例
+                      </button>
+                    </div>
+                  </div>
                   <div className="grid-4-compact">
                     {renderField('distance', '里程 km', state.stats.distanceKm, (v) =>
                       onUpdateStats({ distanceKm: v })
@@ -1259,16 +1290,18 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         </div>
       )}
 
-      {/* ==================== NATIVE MOBILE BOTTOM ICON BAR ==================== */}
+      {/* ==================== UNIFIED 4-SLOT BOTTOM ICON BAR ==================== */}
       <nav className="icon-dock-bar" aria-label="功能模块栏">
+        {/* Slot 1 (Fixed Left): Background Photo + Rotate + Crop */}
         <button
-          className={`dock-icon-btn ${activeSheet === 'media' ? 'active' : ''}`}
+          className={`dock-icon-btn ${activeSheet === 'media' || activeSheet === 'crop' ? 'active' : ''}`}
           onClick={() => toggleSheet('media')}
         >
           <ImagePlus size={18} />
-          <span>素材</span>
+          <span>背景</span>
         </button>
 
+        {/* Slots 2-3 (Module-Specific Controls) */}
         {state.subApp === 'map' && (
           <>
             <button
@@ -1284,20 +1317,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             >
               <Pentagon size={18} />
               <span>边界</span>
-            </button>
-            <button
-              className={`dock-icon-btn ${activeSheet === 'text' ? 'active' : ''}`}
-              onClick={() => toggleSheet('text')}
-            >
-              <Type size={18} />
-              <span>文字</span>
-            </button>
-            <button
-              className={`dock-icon-btn ${activeSheet === 'crop' ? 'active' : ''}`}
-              onClick={() => toggleSheet('crop')}
-            >
-              <Crop size={18} />
-              <span>裁切</span>
             </button>
           </>
         )}
@@ -1318,20 +1337,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               <Compass size={18} />
               <span>视角</span>
             </button>
-            <button
-              className={`dock-icon-btn ${activeSheet === 'text' ? 'active' : ''}`}
-              onClick={() => toggleSheet('text')}
-            >
-              <Type size={18} />
-              <span>水印</span>
-            </button>
-            <button
-              className={`dock-icon-btn ${activeSheet === 'crop' ? 'active' : ''}`}
-              onClick={() => toggleSheet('crop')}
-            >
-              <Crop size={18} />
-              <span>裁切</span>
-            </button>
           </>
         )}
 
@@ -1351,22 +1356,17 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               <Hash size={18} />
               <span>数值</span>
             </button>
-            <button
-              className={`dock-icon-btn ${activeSheet === 'text' ? 'active' : ''}`}
-              onClick={() => toggleSheet('text')}
-            >
-              <Type size={18} />
-              <span>文字</span>
-            </button>
-            <button
-              className={`dock-icon-btn ${activeSheet === 'crop' ? 'active' : ''}`}
-              onClick={() => toggleSheet('crop')}
-            >
-              <Crop size={18} />
-              <span>裁切</span>
-            </button>
           </>
         )}
+
+        {/* Slot 4 (Fixed Right): Title & Logo Watermark */}
+        <button
+          className={`dock-icon-btn ${activeSheet === 'text' ? 'active' : ''}`}
+          onClick={() => toggleSheet('text')}
+        >
+          <Type size={18} />
+          <span>文字</span>
+        </button>
       </nav>
 
       {/* Blocking progress overlay during OCR recognition so user cannot tap controls mid-scan */}

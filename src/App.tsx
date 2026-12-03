@@ -33,9 +33,11 @@ import type { KmlThreeCustomLayer } from './map/kmlThreeLayer';
 import { recognize2BuluScreenshot } from './ocr/tesseractWorker';
 import {
   downloadBlobFile,
+  exportKmlGif,
   exportKmlVideo,
   exportStillPoster,
   isMobileExportContext,
+  rotatePhotoSource,
   shareImageToAlbum,
   supportsNativeImageShare,
   type ExportedPosterResult,
@@ -829,34 +831,42 @@ export function App() {
     return () => window.removeEventListener('paste', onPaste);
   }, [handleUpload2Bulu, state.subApp]);
 
+  // Live ref so switching 3s/5s/8s/12s mid-playback smoothly adjusts speed without resetting!
+  const kmlDurationSecRef = useRef(state.kml.durationSec);
+  kmlDurationSecRef.current = state.kml.durationSec;
+
   // Pure 3D KML animation preview loop — renders directly via WebGL ref (zero 60fps React re-renders,
   // preventing GPU context pressure/blackout and keeping playback silky smooth)
   useEffect(() => {
     if (!state.kml.isPlaying || !state.kml.loaded) return;
     let rafId = 0;
-    const durationMs = state.kml.durationSec * 1000;
     const startProgress = state.kml.progress >= 0.99 ? 0.01 : state.kml.progress;
-    const startTime = performance.now();
+    let prevNow = performance.now();
+    let t = 0;
     const initialYaw = state.kml.yawDeg;
     const mode = state.kml.cameraMode;
     let lastProgress = startProgress;
     let lastYaw = initialYaw;
 
     const tick = (now: number) => {
-      const dt = Math.min(1, (now - startTime) / durationMs);
-      const nextProgress = mode === 'orbit' ? 1 : Math.min(1, startProgress + dt * (1 - startProgress));
+      const deltaMs = Math.max(0, Math.min(120, now - prevNow));
+      prevNow = now;
+      const durationMs = Math.max(1000, kmlDurationSecRef.current * 1000);
+      t = Math.min(1, t + deltaMs / durationMs);
+
+      const nextProgress = mode === 'orbit' ? 1 : Math.min(1, startProgress + t * (1 - startProgress));
       const nextYaw =
         mode === 'orbit'
-          ? initialYaw + dt * 360
+          ? initialYaw + t * 360
           : mode === 'grow-orbit'
-            ? initialYaw + dt * 65
+            ? initialYaw + t * 65
             : initialYaw;
 
       lastProgress = nextProgress;
       lastYaw = nextYaw;
       kmlPure3DRef.current?.renderAt(nextProgress, nextYaw);
 
-      if (dt < 1) {
+      if (t < 1) {
         rafId = requestAnimationFrame(tick);
       } else {
         setState((prev) => ({
@@ -1018,6 +1028,60 @@ export function App() {
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : '保存失败');
+    } finally {
+      setIsExporting(false);
+      setExportLabel('');
+    }
+  }, [showToast, state]);
+
+  const handleRotatePhoto = useCallback(
+    async (deltaDeg: 90 | -90) => {
+      try {
+        const rotated = await rotatePhotoSource(state.photo.src, deltaDeg);
+        setState((prev) => ({
+          ...prev,
+          photo: {
+            ...prev.photo,
+            src: rotated.url,
+            width: rotated.width,
+            height: rotated.height,
+            cropOffsetX: 0.5,
+            cropOffsetY: 0.5,
+          },
+        }));
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '旋转背景图失败');
+      }
+    },
+    [showToast, state.photo.src]
+  );
+
+  const handleExportGif = useCallback(async () => {
+    const pure3d = kmlPure3DRef.current;
+    if (!pure3d || !state.kml.loaded) {
+      showToast('请先导入 KML 轨迹或点击示例');
+      return;
+    }
+    setIsExporting(true);
+    setExportLabel('GIF 0%');
+    try {
+      const result = await exportKmlGif({
+        state,
+        kmlPure3D: pure3d,
+        onProgress: (r) => setExportLabel(`GIF ${Math.round(r * 100)}%`),
+      });
+      if (isMobileExportContext()) {
+        setExportPreview((prev) => {
+          if (prev) URL.revokeObjectURL(prev.url);
+          return result;
+        });
+      } else {
+        downloadBlobFile(result.blob, result.filename);
+        URL.revokeObjectURL(result.url);
+        showToast(`GIF 动图已保存：${result.filename}`);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'GIF 导出失败');
     } finally {
       setIsExporting(false);
       setExportLabel('');
@@ -1231,6 +1295,10 @@ export function App() {
           ocrStatus={ocrStatus}
           onSelectSheet={handleSelectSheet}
           onUploadPhoto={handleUploadPhoto}
+          onRotatePhoto={handleRotatePhoto}
+          onExportGif={handleExportGif}
+          isExporting={isExporting}
+          exportLabel={exportLabel}
           onUpdatePhoto={(patch: Partial<PhotoState>) =>
             setState((prev) => ({ ...prev, photo: { ...prev.photo, ...patch } }))
           }
