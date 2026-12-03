@@ -179,13 +179,13 @@ export function buildTransparentMapStyle(
         'text-halo-width': 1.2,
       },
     },
-    // Urban building footprints fetched via dedicated tileSize: 256 source (auto-fetches z+1 tiles so buildings appear at z12!)
+    // Urban building footprints (rendered as soon as OpenFreeMap z13 building tiles load)
     {
       id: 'traced-buildings',
       type: 'fill',
-      source: 'openfreemap-buildings',
+      source: 'openfreemap',
       'source-layer': 'building',
-      minzoom: 11.8,
+      minzoom: 12.5,
       layout: { visibility: vis(toggles.roads) },
       paint: {
         'fill-color': isLight ? 'rgba(255, 255, 255, 0.40)' : 'rgba(17, 22, 29, 0.40)',
@@ -368,12 +368,6 @@ export function buildTransparentMapStyle(
       openfreemap: {
         type: 'vector',
         url: OPENFREEMAP_VECTOR_URL,
-      },
-      'openfreemap-buildings': {
-        type: 'vector',
-        url: OPENFREEMAP_VECTOR_URL,
-        // tileSize: 256 shifts MapLibre's tile zoom calculation by +1 so z13 buildings render starting at zoom 12
-        ...({ tileSize: 256 } as Record<string, unknown>),
       },
       contours: getContourSourceSpec(),
       'terrain-dem': getTerrainDemSourceSpec(),
