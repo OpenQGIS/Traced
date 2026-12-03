@@ -10,7 +10,7 @@ import type { BlendState } from '../types/studio';
 interface MapOverlayProps {
   mapState: MapState;
   kmlState: KmlState;
-  blend: Pick<BlendState, 'maskType' | 'circle' | 'polygon'>;
+  blend: Pick<BlendState, 'maskType' | 'circle' | 'sector' | 'polygon'>;
   textColor: 'light' | 'dark';
   interactive: boolean;
   cameraCommand: {

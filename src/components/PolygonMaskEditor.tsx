@@ -1,17 +1,19 @@
 import React, { useRef } from 'react';
-import type { CircleMask, MaskShapeType, PolygonPoint } from '../types/studio';
+import type { CircleMask, MaskShapeType, PolygonPoint, SectorMask } from '../types/studio';
 import { getPolygonVisualCenter } from '../utils/polygonMask';
 
 interface PolygonMaskEditorProps {
   active: boolean;
   maskType: MaskShapeType;
   circle: CircleMask;
+  sector: SectorMask;
   points: PolygonPoint[];
   selectedIndex: number | null;
   width: number;
   height: number;
   onChange: (nextPoints: PolygonPoint[], selectedIndex: number | null) => void;
   onCircleChange: (nextCircle: CircleMask) => void;
+  onSectorChange: (nextSector: SectorMask) => void;
 }
 
 function snapEdge(v: number): number {
@@ -33,12 +35,14 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
   active,
   maskType,
   circle,
+  sector,
   points,
   selectedIndex,
   width,
   height,
   onChange,
   onCircleChange,
+  onSectorChange,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const draggingIndexRef = useRef<number | null>(null);
@@ -48,6 +52,7 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
     origPoints: PolygonPoint[];
   } | null>(null);
   const circleDragRef = useRef<'move' | 'resize' | null>(null);
+  const sectorDragRef = useRef<boolean>(false);
 
   if (!active) return null;
 
@@ -59,6 +64,76 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
       y: snapEdge((clientY - rect.top) / rect.height),
     };
   };
+
+  // ==================== 1/4 SECTOR MODE (1 ARC RADIUS HANDLE, MAP PASSES THROUGH) ====================
+  if (maskType === 'sector') {
+    const minDim = Math.max(1, Math.min(width, height));
+    const isLeft = sector.corner.endsWith('left');
+    const isTop = sector.corner.startsWith('top');
+    const cx = isLeft ? 0 : width;
+    const cy = isTop ? 0 : height;
+    const rPx = Math.max(30, sector.radius * minDim);
+
+    // 45-degree midpoint along the quarter-circle arc inside the photo
+    const dirX = isLeft ? 1 : -1;
+    const dirY = isTop ? 1 : -1;
+    const handleX = Math.max(12, Math.min(width - 12, cx + dirX * rPx * Math.SQRT1_2));
+    const handleY = Math.max(12, Math.min(height - 12, cy + dirY * rPx * Math.SQRT1_2));
+
+    const handleSectorMove = (e: React.PointerEvent) => {
+      if (!sectorDragRef.current) return;
+      const rect = svgRef.current?.getBoundingClientRect();
+      if (!rect || rect.width < 1 || rect.height < 1) return;
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const distPx = Math.hypot(px - cx, py - cy);
+      const nextR = Math.max(0.28, Math.min(1.25, distPx / Math.min(rect.width, rect.height)));
+      onSectorChange({ ...sector, radius: nextR });
+    };
+
+    return (
+      <svg
+        ref={svgRef}
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        className="polygon-editor-svg"
+        style={{ pointerEvents: 'none' }}
+        onPointerMove={handleSectorMove}
+        onPointerUp={() => {
+          sectorDragRef.current = false;
+        }}
+        onPointerCancel={() => {
+          sectorDragRef.current = false;
+        }}
+      >
+        <circle
+          cx={cx}
+          cy={cy}
+          r={rPx}
+          fill="none"
+          stroke="#E5A44D"
+          strokeWidth={1.8}
+          strokeDasharray="6 4"
+          style={{ pointerEvents: 'none' }}
+        />
+
+        {/* Single radius resize handle at 45° on the curved arc */}
+        <g
+          transform={`translate(${handleX}, ${handleY})`}
+          style={{ pointerEvents: 'all', cursor: 'nwse-resize' }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            (e.currentTarget as Element).setPointerCapture(e.pointerId);
+            sectorDragRef.current = true;
+          }}
+        >
+          <circle r={24} fill="transparent" />
+          <circle r={9.5} fill="#E5A44D" stroke="#12151B" strokeWidth={2} />
+        </g>
+      </svg>
+    );
+  }
 
   // ==================== CIRCLE MODE (2 HANDLES, MAP PAN/ZOOM PASSES THROUGH) ====================
   if (maskType === 'circle') {

@@ -639,12 +639,119 @@ body,
   border-color: rgba(17, 22, 29, 0.14);
 }
 
-/* Bottom Mobile Control Dock */
+/* Bottom Mobile Control Dock (Native Icon Bar + Expandable Sheet) */
 .mobile-dock {
   flex-shrink: 0;
   background: var(--bg-panel);
   border-top: 1px solid var(--border);
-  padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+}
+
+.dock-sheet {
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
+  max-height: 46dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
+}
+
+.sheet-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.04em;
+}
+
+.sheet-close-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.icon-dock-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg-panel);
+  gap: 4px;
+}
+
+.dock-icon-btn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 4px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.12s, background 0.12s;
+}
+
+.dock-icon-btn.active {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.dock-icon-btn.highlight {
+  color: var(--accent);
+}
+
+@media (min-width: 900px) {
+  .mobile-dock {
+    width: 340px;
+    border-top: none;
+    border-left: 1px solid var(--border);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .icon-dock-bar {
+    order: -1;
+    border-bottom: 1px solid var(--border);
+    padding: 8px 10px;
+  }
+
+  .dock-sheet {
+    flex: 1;
+    max-height: none;
+    border-bottom: none;
+    padding: 12px 14px;
+  }
+
+  .sheet-close-btn {
+    display: none;
+  }
 }
 
 .dock-content {

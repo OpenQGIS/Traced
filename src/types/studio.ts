@@ -28,12 +28,18 @@ export interface PolygonPoint {
   y: number;
 }
 
-export type MaskShapeType = 'polygon' | 'circle';
+export type MaskShapeType = 'polygon' | 'circle' | 'sector';
+export type SectorCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export interface CircleMask {
   cx: number; // 0..1 normalized X
   cy: number; // 0..1 normalized Y
   radius: number; // normalized to min(width, height) so circle stays truly round
+}
+
+export interface SectorMask {
+  corner: SectorCorner;
+  radius: number; // normalized to min(width, height), e.g. 0.55..0.95
 }
 
 export interface PhotoState {
@@ -85,6 +91,7 @@ export interface BlendState {
   featherSize: number; // 0..0.5 soft edge blur ratio
   maskType: MaskShapeType;
   circle: CircleMask;
+  sector: SectorMask;
   polygon: PolygonPoint[];
   selectedVertexIndex: number | null;
 }

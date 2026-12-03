@@ -6,6 +6,7 @@ interface OutdoorStatsHUDProps {
   stats: OutdoorStatsState;
   kml: KmlState;
   textColor: 'light' | 'dark';
+  onTapStats?: () => void;
 }
 
 export const OutdoorStatsHUD: React.FC<OutdoorStatsHUDProps> = ({
@@ -13,6 +14,7 @@ export const OutdoorStatsHUD: React.FC<OutdoorStatsHUDProps> = ({
   stats,
   kml,
   textColor,
+  onTapStats,
 }) => {
   if (subApp !== 'stats' && !stats.enabled) return null;
 
@@ -44,7 +46,19 @@ export const OutdoorStatsHUD: React.FC<OutdoorStatsHUDProps> = ({
   if (entries.length === 0) return null;
 
   return (
-    <div className={`stats-hud ${textColor}`}>
+    <div
+      className={`stats-hud ${textColor}`}
+      style={{
+        pointerEvents: onTapStats ? 'auto' : 'none',
+        cursor: onTapStats ? 'pointer' : 'default',
+      }}
+      onClick={(e) => {
+        if (!onTapStats) return;
+        e.stopPropagation();
+        onTapStats();
+      }}
+      title="点击编辑运动数据排版"
+    >
       {stats.template === 'film-strip' && (
         <div className="stats-film-strip">
           {entries.map((e, i) => (

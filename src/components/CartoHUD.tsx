@@ -4,6 +4,8 @@ import type { AnchorPosition, CartoHudState, SubAppMode } from '../types/studio'
 interface CartoHUDProps {
   subApp: SubAppMode;
   hud: CartoHudState;
+  onTapTitle?: () => void;
+  onTapWatermark?: () => void;
 }
 
 function getAnchorStyle(pos: AnchorPosition): React.CSSProperties {
@@ -42,7 +44,12 @@ function getWatermarkAnchorStyle(pos: AnchorPosition, size: number): React.CSSPr
   };
 }
 
-export const CartoHUD: React.FC<CartoHUDProps> = ({ subApp, hud }) => {
+export const CartoHUD: React.FC<CartoHUDProps> = ({
+  subApp,
+  hud,
+  onTapTitle,
+  onTapWatermark,
+}) => {
   const showCoords = subApp === 'map';
   const showTitleBlock = subApp !== 'kml' && hud.showTitle;
   const hasWatermark = Boolean(hud.watermark.src.trim());
@@ -52,7 +59,20 @@ export const CartoHUD: React.FC<CartoHUDProps> = ({ subApp, hud }) => {
   return (
     <div className={`carto-hud ${hud.textColor}`}>
       {showTitleBlock && (
-        <div className="hud-title-block" style={getAnchorStyle(hud.titlePosition)}>
+        <div
+          className="hud-title-block"
+          style={{
+            ...getAnchorStyle(hud.titlePosition),
+            pointerEvents: onTapTitle ? 'auto' : 'none',
+            cursor: onTapTitle ? 'pointer' : 'default',
+          }}
+          onClick={(e) => {
+            if (!onTapTitle) return;
+            e.stopPropagation();
+            onTapTitle();
+          }}
+          title="点击编辑文字与位置"
+        >
           {hud.title && <h1 className="hud-title">{hud.title}</h1>}
           {hud.subtitle && <div className="hud-subtitle">{hud.subtitle}</div>}
           {showCoords && hud.coordText && <div className="hud-coords">{hud.coordText}</div>}
@@ -68,7 +88,15 @@ export const CartoHUD: React.FC<CartoHUDProps> = ({ subApp, hud }) => {
           style={{
             ...getWatermarkAnchorStyle(hud.watermark.position, hud.watermark.size),
             opacity: hud.watermark.opacity,
+            pointerEvents: onTapWatermark ? 'auto' : 'none',
+            cursor: onTapWatermark ? 'pointer' : 'default',
           }}
+          onClick={(e) => {
+            if (!onTapWatermark) return;
+            e.stopPropagation();
+            onTapWatermark();
+          }}
+          title="点击编辑 Logo 水印"
         />
       )}
     </div>

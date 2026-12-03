@@ -16,20 +16,24 @@ import {
   type PhotoState,
   type PolygonPoint,
   type RouteView,
+  type SectorMask,
   type StudioState,
   type SubAppMode,
-  type ToolMode,
   type WatermarkState,
 } from './types/studio';
 import { createDemoBackdropDataUrl } from './utils/demoPhoto';
-import { DEFAULT_CIRCLE_MASK, DEFAULT_SKY_POLYGON } from './utils/polygonMask';
+import {
+  DEFAULT_CIRCLE_MASK,
+  DEFAULT_SECTOR_MASK,
+  DEFAULT_SKY_POLYGON,
+} from './utils/polygonMask';
 import { extractPhotoExif, reverseGeocode, type GeocodeResult } from './map/geoUtils';
 import { buildDemoLakeToyaKml, parseTrackFileText } from './map/kmlParser';
 import type { KmlThreeCustomLayer } from './map/kmlThreeLayer';
 import { recognize2BuluScreenshot } from './ocr/tesseractWorker';
 import { exportKmlVideo, exportStillPoster } from './utils/exporter';
 import { PhotoStage } from './components/PhotoStage';
-import { MobileControls } from './components/MobileControls';
+import { MobileControls, type ControlSheet } from './components/MobileControls';
 import { HomePortal } from './components/HomePortal';
 import type { KmlPure3DHandle } from './components/KmlPure3DStage';
 
@@ -42,6 +46,7 @@ interface PersistedPrefs {
   featherSize?: number;
   maskType?: MaskShapeType;
   circle?: CircleMask;
+  sector?: SectorMask;
   polygon?: PolygonPoint[];
   textColor?: 'light' | 'dark';
   titlePosition?: AnchorPosition;
@@ -102,6 +107,7 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
       featherSize: prefs.featherSize ?? 0.28,
       maskType: prefs.maskType ?? 'polygon',
       circle: prefs.circle ?? { ...DEFAULT_CIRCLE_MASK },
+      sector: prefs.sector ?? { ...DEFAULT_SECTOR_MASK },
       polygon:
         Array.isArray(prefs.polygon) && prefs.polygon.length >= 3
           ? prefs.polygon
@@ -202,6 +208,7 @@ function extractUndoSnapshot(s: StudioState): UndoSnapshot {
     blend: {
       ...s.blend,
       circle: { ...s.blend.circle },
+      sector: { ...s.blend.sector },
       polygon: s.blend.polygon.map((p) => ({ ...p })),
     },
     hud: {
@@ -242,6 +249,9 @@ export function App() {
   });
 
   const [toast, setToast] = useState<string | null>(null);
+  const [activeSheet, setActiveSheet] = useState<ControlSheet | null>(() =>
+    typeof window !== 'undefined' && window.innerWidth >= 900 ? 'map' : null
+  );
   const [isExporting, setIsExporting] = useState(false);
   const [exportLabel, setExportLabel] = useState('');
   const [ocrStatus, setOcrStatus] = useState({ running: false, progress: 0, message: '' });
@@ -458,6 +468,7 @@ export function App() {
       featherSize: state.blend.featherSize,
       maskType: state.blend.maskType,
       circle: state.blend.circle,
+      sector: state.blend.sector,
       polygon: state.blend.polygon,
       textColor: state.hud.textColor,
       titlePosition: state.hud.titlePosition,
@@ -483,6 +494,7 @@ export function App() {
     state.blend.featherSize,
     state.blend.maskType,
     state.blend.circle,
+    state.blend.sector,
     state.blend.polygon,
     state.hud.textColor,
     state.hud.titlePosition,
@@ -494,6 +506,14 @@ export function App() {
     state.stats.duration,
   ]);
 
+  const handleSelectSheet = useCallback((sheet: ControlSheet | null) => {
+    setActiveSheet(sheet);
+    setState((prev) => ({
+      ...prev,
+      tool: sheet === 'boundary' ? 'polygon' : 'pan',
+    }));
+  }, []);
+
   const handleSwitchSubApp = useCallback(
     (nextSub: SubAppMode) => {
       const targetHash = `#/${nextSub}`;
@@ -501,6 +521,16 @@ export function App() {
         window.history.pushState(null, '', targetHash);
       }
       setRouteView(nextSub);
+      const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 900;
+      setActiveSheet(
+        isDesktop
+          ? nextSub === 'map'
+            ? 'map'
+            : nextSub === 'kml'
+              ? 'kml-track'
+              : 'stats-style'
+          : null
+      );
       applySubAppTransition(nextSub);
     },
     [applySubAppTransition]
@@ -1013,6 +1043,12 @@ export function App() {
               blend: { ...prev.blend, circle },
             }))
           }
+          onSectorChange={(sector) =>
+            setState((prev) => ({
+              ...prev,
+              blend: { ...prev.blend, sector },
+            }))
+          }
           onKmlOrbit={(yawDeg, tiltDeg) =>
             setState((prev) => ({
               ...prev,
@@ -1031,13 +1067,22 @@ export function App() {
               kml: { ...prev.kml, scale },
             }))
           }
+          onTapTitle={() => handleSelectSheet('text')}
+          onTapMap={() => {
+            if (activeSheet !== 'boundary') {
+              handleSelectSheet(activeSheet === 'map' ? null : 'map');
+            }
+          }}
+          onTapStats={() => handleSelectSheet('stats-style')}
           onUploadPhoto={handleUploadPhoto}
           onDropFile={handleDropFile}
         />
 
         <MobileControls
           state={state}
+          activeSheet={activeSheet}
           ocrStatus={ocrStatus}
+          onSelectSheet={handleSelectSheet}
           onUploadPhoto={handleUploadPhoto}
           onUpdatePhoto={(patch: Partial<PhotoState>) =>
             setState((prev) => ({ ...prev, photo: { ...prev.photo, ...patch } }))
@@ -1045,7 +1090,6 @@ export function App() {
           onUploadKml={handleUploadKml}
           onLoadDemoKml={handleLoadDemoKml}
           onUpload2Bulu={handleUpload2Bulu}
-          onToolChange={(tool: ToolMode) => setState((prev) => ({ ...prev, tool }))}
           onSwitchMapMode={handleSwitchMapMode}
           onToggleMap3D={handleToggleMap3D}
           onRecenterPin={handleRecenterPin}

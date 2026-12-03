@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type maplibregl from 'maplibre-gl';
 import { ImagePlus } from 'lucide-react';
-import type { CircleMask, PolygonPoint, StudioState } from '../types/studio';
+import type { CircleMask, PolygonPoint, SectorMask, StudioState } from '../types/studio';
 import type { KmlThreeCustomLayer } from '../map/kmlThreeLayer';
 import { renderBlendMaskCanvas } from '../utils/polygonMask';
 import { getTargetAspect } from '../utils/cropMath';
@@ -63,9 +63,13 @@ interface PhotoStageProps {
   }) => void;
   onPolygonChange: (points: PolygonPoint[], selectedIndex: number | null) => void;
   onCircleChange: (circle: CircleMask) => void;
+  onSectorChange: (sector: SectorMask) => void;
   onKmlOrbit: (yawDeg: number, tiltDeg: number) => void;
   onKmlMove: (offsetX: number, offsetY: number) => void;
   onKmlScale: (scale: number) => void;
+  onTapTitle?: () => void;
+  onTapMap?: () => void;
+  onTapStats?: () => void;
   onUploadPhoto: (file: File) => void;
   onDropFile: (file: File) => void;
 }
@@ -79,14 +83,19 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
   onCameraChange,
   onPolygonChange,
   onCircleChange,
+  onSectorChange,
   onKmlOrbit,
   onKmlMove,
   onKmlScale,
+  onTapTitle,
+  onTapMap,
+  onTapStats,
   onUploadPhoto,
   onDropFile,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const stagePhotoInputRef = useRef<HTMLInputElement>(null);
+  const tapStartRef = useRef<{ x: number; y: number } | null>(null);
   const [stageSize, setStageSize] = useState({ width: 320, height: 426 });
   const showMap = state.subApp === 'map';
   const showPureKml = state.subApp === 'kml';
@@ -122,6 +131,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
   }, [
     state.blend.maskType,
     state.blend.circle,
+    state.blend.sector,
     state.blend.polygon,
     state.blend.featherSize,
     stageSize.width,
@@ -160,7 +170,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           }}
         />
 
-        {/* 1. MapLibre overlay — ONLY in #/map mode */}
+        {/* 1. MapLibre overlay — ONLY in #/map mode (quick tap without drag opens Map sheet) */}
         <div
           className="map-layer-host"
           style={{
@@ -172,6 +182,18 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
             maskImage: `url(${polygonMaskUrl})`,
             WebkitMaskSize: '100% 100%',
             maskSize: '100% 100%',
+          }}
+          onPointerDown={(e) => {
+            tapStartRef.current = { x: e.clientX, y: e.clientY };
+          }}
+          onPointerUp={(e) => {
+            if (!tapStartRef.current || !onTapMap) return;
+            const dist = Math.hypot(
+              e.clientX - tapStartRef.current.x,
+              e.clientY - tapStartRef.current.y
+            );
+            tapStartRef.current = null;
+            if (dist < 6) onTapMap();
           }}
         >
           <MapOverlay
@@ -201,28 +223,36 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           />
         )}
 
-        {/* 3. Polygon / 2-Handle Circle Boundary Editor (only in #/map) */}
+        {/* 3. Polygon / 2-Handle Circle / 1-Handle 1/4 Sector Editor (only in #/map) */}
         <PolygonMaskEditor
           active={showMap && state.tool === 'polygon'}
           maskType={state.blend.maskType}
           circle={state.blend.circle}
+          sector={state.blend.sector}
           points={state.blend.polygon}
           selectedIndex={state.blend.selectedVertexIndex}
           width={stageSize.width}
           height={stageSize.height}
           onChange={onPolygonChange}
           onCircleChange={onCircleChange}
+          onSectorChange={onSectorChange}
         />
 
-        {/* 4. Title & Logo Watermark HUD */}
-        <CartoHUD subApp={state.subApp} hud={state.hud} />
+        {/* 4. Title & Logo Watermark HUD (tap directly to edit!) */}
+        <CartoHUD
+          subApp={state.subApp}
+          hud={state.hud}
+          onTapTitle={onTapTitle}
+          onTapWatermark={onTapTitle}
+        />
 
-        {/* 5. Outdoor Stats HUD */}
+        {/* 5. Outdoor Stats HUD (tap directly to edit!) */}
         <OutdoorStatsHUD
           subApp={state.subApp}
           stats={state.stats}
           kml={state.kml}
           textColor={state.hud.textColor}
+          onTapStats={onTapStats}
         />
 
         <input

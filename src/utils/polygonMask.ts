@@ -1,12 +1,46 @@
-import type { BlendState, CircleMask, PolygonPoint } from '../types/studio';
+import type {
+  AnchorPosition,
+  BlendState,
+  CircleMask,
+  PolygonPoint,
+  SectorCorner,
+  SectorMask,
+} from '../types/studio';
 
-export type MaskShapePreset = 'sky' | 'rect' | 'circle' | 'full';
+export type MaskShapePreset = 'sky' | 'rect' | 'circle' | 'sector' | 'full';
 
 export const DEFAULT_CIRCLE_MASK: CircleMask = {
   cx: 0.5,
   cy: 0.36,
   radius: 0.34,
 };
+
+export const DEFAULT_SECTOR_MASK: SectorMask = {
+  corner: 'top-right',
+  radius: 0.72,
+};
+
+/**
+ * Smartly pick the best corner for a 1/4 sector mask so it avoids overlapping the title block.
+ */
+export function pickAutoSectorCorner(titlePos: AnchorPosition): SectorCorner {
+  switch (titlePos) {
+    case 'top-left':
+      return 'top-right';
+    case 'top-right':
+      return 'top-left';
+    case 'bottom-left':
+      return 'top-right';
+    case 'bottom-right':
+      return 'top-left';
+    case 'top-center':
+      return 'bottom-right';
+    case 'bottom-center':
+      return 'top-right';
+    default:
+      return 'top-right';
+  }
+}
 
 export const DEFAULT_SKY_POLYGON: PolygonPoint[] = [
   { x: 0, y: 0 },
@@ -18,14 +52,25 @@ export const DEFAULT_SKY_POLYGON: PolygonPoint[] = [
 ];
 
 /**
- * Compute the visual bounding-box center [0..1, 0..1] of the active mask (circle or polygon),
+ * Compute the visual bounding-box center [0..1, 0..1] of the active mask (sector, circle, or polygon),
  * so MapLibre can place the GPS pin / track dead-center inside the visible mask shape.
  */
 export function getMaskVisualCenter(
-  blend: Pick<BlendState, 'maskType' | 'circle' | 'polygon'>
+  blend: Pick<BlendState, 'maskType' | 'circle' | 'sector' | 'polygon'>
 ): PolygonPoint {
   if (blend.maskType === 'circle') {
     return { x: blend.circle.cx, y: blend.circle.cy };
+  }
+  if (blend.maskType === 'sector') {
+    const r = blend.sector.radius;
+    // Quarter-circle centroid is at ~0.424 * R along both axes from the corner
+    const d = Math.min(0.42, r * 0.42);
+    const isLeft = blend.sector.corner.endsWith('left');
+    const isTop = blend.sector.corner.startsWith('top');
+    return {
+      x: isLeft ? d : 1 - d,
+      y: isTop ? d : 1 - d,
+    };
   }
   return getPolygonVisualCenter(blend.polygon);
 }
@@ -262,15 +307,68 @@ export function renderCircleMaskCanvas(
 }
 
 /**
- * Unified mask canvas renderer supporting both editable polygon and 2-handle true circle.
+ * Render a 1/4 quarter-circle sector mask tucked into any of the 4 corners using
+ * native radial gradient (crisp on outer photo edges, silky feathered arc, 100% iOS compatible).
+ */
+export function renderSectorMaskCanvas(
+  sector: SectorMask,
+  width: number,
+  height: number,
+  featherSize: number
+): HTMLCanvasElement {
+  const maxWorkEdge = 280;
+  const scale = Math.min(1, maxWorkEdge / Math.max(1, width, height));
+  const w = Math.max(2, Math.round(width * scale));
+  const h = Math.max(2, Math.round(height * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  const isLeft = sector.corner.endsWith('left');
+  const isTop = sector.corner.startsWith('top');
+  const cx = isLeft ? 0 : w;
+  const cy = isTop ? 0 : h;
+  const r = Math.max(16, sector.radius * Math.min(w, h));
+  const featherPx = Math.max(0, featherSize) * r * 1.15;
+
+  if (featherPx < 1) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    return canvas;
+  }
+
+  const innerR = Math.max(0, r - featherPx);
+  const outerR = r + featherPx * 0.12;
+  const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.65, 'rgba(255, 255, 255, 0.55)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+  ctx.fill();
+  return canvas;
+}
+
+/**
+ * Unified mask canvas renderer supporting polygon, 2-handle true circle, and 1/4 corner sector.
  */
 export function renderBlendMaskCanvas(
-  blend: Pick<BlendState, 'maskType' | 'circle' | 'polygon' | 'featherSize'>,
+  blend: Pick<BlendState, 'maskType' | 'circle' | 'sector' | 'polygon' | 'featherSize'>,
   width: number,
   height: number
 ): HTMLCanvasElement {
   if (blend.maskType === 'circle') {
     return renderCircleMaskCanvas(blend.circle, width, height, blend.featherSize);
+  }
+  if (blend.maskType === 'sector') {
+    return renderSectorMaskCanvas(blend.sector, width, height, blend.featherSize);
   }
   return renderPolygonMaskCanvas(blend.polygon, width, height, blend.featherSize);
 }
