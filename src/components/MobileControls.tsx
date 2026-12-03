@@ -327,13 +327,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                     </span>
                   </div>
                 )}
-
-                <div className="hint-text">
-                  {state.photo.isDemo
-                    ? '当前为示例背景图，点击上方导入你的照片'
-                    : `${state.photo.name} · ${state.photo.width}×${state.photo.height}`}
-                  {state.subApp === 'map' && state.photo.exifGps ? ' · 已读取 EXIF GPS' : ''}
-                </div>
               </div>
             )}
 
