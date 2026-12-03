@@ -53,6 +53,8 @@ const THEME_STORAGE_KEY = 'traced.v1.theme';
 interface PersistedPrefs {
   mapMode?: MapMode;
   labelLang?: MapLabelLang;
+  roadsOpacity?: number;
+  contoursOpacity?: number;
   opacity?: number;
   featherSize?: number;
   backdropBlur?: number;
@@ -111,9 +113,9 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
       showPin: true,
       pinCoord: [defaultLng, defaultLat],
       frame: { x: 0, y: 0, width: 1, height: 1 },
-      layers: isTerrainInit
-        ? { roads: true, water: true, parks: false, contours: true, railway: true, labels: true }
-        : { roads: true, water: true, parks: true, contours: false, railway: false, labels: true },
+      layers: { roads: true, water: true, parks: true, contours: true, railway: true, labels: true },
+      roadsOpacity: prefs.roadsOpacity ?? 0.9,
+      contoursOpacity: prefs.contoursOpacity ?? 0.85,
     },
     blend: {
       opacity: prefs.opacity ?? 0.88,
@@ -520,6 +522,8 @@ export function App() {
     const prefs: PersistedPrefs = {
       mapMode: state.map.mode,
       labelLang: state.map.labelLang,
+      roadsOpacity: state.map.roadsOpacity,
+      contoursOpacity: state.map.contoursOpacity,
       opacity: state.blend.opacity,
       featherSize: state.blend.featherSize,
       backdropBlur: state.blend.backdropBlur,
@@ -548,6 +552,8 @@ export function App() {
   }, [
     state.map.mode,
     state.map.labelLang,
+    state.map.roadsOpacity,
+    state.map.contoursOpacity,
     state.blend.opacity,
     state.blend.featherSize,
     state.blend.backdropBlur,
@@ -1319,6 +1325,12 @@ export function App() {
                 },
               };
             })
+          }
+          onUpdateMapOpacities={(patch) =>
+            setState((prev) => ({
+              ...prev,
+              map: { ...prev.map, ...patch },
+            }))
           }
           onToggleMap3D={handleToggleMap3D}
           onRecenterPin={handleRecenterPin}

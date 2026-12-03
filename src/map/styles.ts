@@ -46,7 +46,9 @@ export function buildTransparentMapStyle(
   showPin: boolean,
   terrain3D: boolean,
   terrainExaggeration: number,
-  labelLang: MapLabelLang = 'zh'
+  labelLang: MapLabelLang = 'zh',
+  roadsOpacity = 0.9,
+  contoursOpacity = 0.85
 ): StyleSpecification {
   const nameExpr = buildNameExpression(labelLang);
   const isLight = textColor === 'light';
@@ -136,7 +138,7 @@ export function buildTransparentMapStyle(
       },
       paint: {
         'line-color': inkSoft,
-        'line-opacity': 0.62,
+        'line-opacity': 0.62 * contoursOpacity,
         'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.6, 14, 1.0],
       },
     },
@@ -152,7 +154,7 @@ export function buildTransparentMapStyle(
       },
       paint: {
         'line-color': ink,
-        'line-opacity': 0.88,
+        'line-opacity': 0.88 * contoursOpacity,
         'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.1, 14, 1.8],
       },
     },
@@ -172,11 +174,12 @@ export function buildTransparentMapStyle(
       },
       paint: {
         'text-color': inkSoft,
+        'text-opacity': contoursOpacity,
         'text-halo-color': haloColor,
         'text-halo-width': 1.2,
       },
     },
-    // Subtle urban building footprints (adds rich city fabric density in city mode)
+    // Subtle urban building footprints (adds rich city fabric density)
     {
       id: 'traced-buildings',
       type: 'fill',
@@ -187,6 +190,7 @@ export function buildTransparentMapStyle(
       paint: {
         'fill-color': isLight ? 'rgba(255, 255, 255, 0.10)' : 'rgba(17, 22, 29, 0.10)',
         'fill-outline-color': isLight ? 'rgba(255, 255, 255, 0.22)' : 'rgba(17, 22, 29, 0.20)',
+        'fill-opacity': roadsOpacity,
       },
     },
     // Fine local roads, service lanes, park paths & tracks (all remaining non-rail roads)
@@ -210,7 +214,7 @@ export function buildTransparentMapStyle(
       },
       paint: {
         'line-color': mode === 'city' ? inkSoft : inkFaint,
-        'line-opacity': mode === 'city' ? 0.78 : 0.62,
+        'line-opacity': (mode === 'city' ? 0.78 : 0.62) * roadsOpacity,
         'line-width':
           mode === 'city'
             ? ['interpolate', ['linear'], ['zoom'], 11, 0.65, 13, 1.0, 15, 1.7]
@@ -231,7 +235,7 @@ export function buildTransparentMapStyle(
       },
       paint: {
         'line-color': ink,
-        'line-opacity': mode === 'city' ? 0.76 : 0.65,
+        'line-opacity': (mode === 'city' ? 0.76 : 0.65) * roadsOpacity,
         'line-width':
           mode === 'city'
             ? ['interpolate', ['linear'], ['zoom'], 10, 0.75, 13, 1.45, 16, 2.5]
@@ -252,7 +256,7 @@ export function buildTransparentMapStyle(
       },
       paint: {
         'line-color': ink,
-        'line-opacity': mode === 'city' ? 0.94 : 0.82,
+        'line-opacity': (mode === 'city' ? 0.94 : 0.82) * roadsOpacity,
         'line-width':
           mode === 'city'
             ? ['interpolate', ['linear'], ['zoom'], 10, 1.1, 13, 2.2, 16, 3.6]
@@ -271,6 +275,7 @@ export function buildTransparentMapStyle(
       },
       paint: {
         'line-color': inkSoft,
+        'line-opacity': roadsOpacity,
         'line-width': 1.25,
         'line-dasharray': [3, 3],
       },

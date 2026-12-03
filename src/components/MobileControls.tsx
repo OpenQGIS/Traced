@@ -102,6 +102,7 @@ interface MobileControlsProps {
   onUpload2Bulu: (file: File) => void;
   onSwitchMapMode: (mode: MapMode) => void;
   onToggleMapLayer: (key: 'roads' | 'contours') => void;
+  onUpdateMapOpacities: (patch: { roadsOpacity?: number; contoursOpacity?: number }) => void;
   onToggleMap3D: () => void;
   onRecenterPin: () => void;
   onChangeLabelLang: (lang: MapLabelLang) => void;
@@ -127,7 +128,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onUploadKml,
   onLoadDemoKml,
   onUpload2Bulu,
-  onToggleMapLayer,
+  onUpdateMapOpacities,
   onRecenterPin,
   onChangeLabelLang,
   onSelectGeocode,
@@ -141,7 +142,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<GeocodeResult[]>([]);
   const [showMapSearch, setShowMapSearch] = useState(false);
-  const [mapSliderKey, setMapSliderKey] = useState<'opacity' | 'pitch'>('opacity');
+  const [mapSliderKey, setMapSliderKey] = useState<'roads' | 'contours' | 'pitch'>('roads');
 
   const photoInputRef = useRef<HTMLInputElement>(null);
   const kmlInputRef = useRef<HTMLInputElement>(null);
@@ -375,35 +376,20 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   </>
                 )}
 
-                {/* Row 1: Independent Layer Toggles (Roads + Contours can coexist!) + Language + Quick Icons */}
+                {/* Row 1: Language + Search + Recenter + Light/Dark */}
                 <div className="setting-row" style={{ flexWrap: 'wrap', gap: 6 }}>
-                  <div className="seg-switch">
-                    <button
-                      className={`seg-opt ${state.map.layers.roads ? 'active' : ''}`}
-                      onClick={() => onToggleMapLayer('roads')}
-                    >
-                      路网
-                    </button>
-                    <button
-                      className={`seg-opt ${state.map.layers.contours ? 'active' : ''}`}
-                      onClick={() => onToggleMapLayer('contours')}
-                    >
-                      等高线
-                    </button>
-                  </div>
-
                   <div className="seg-switch">
                     {(
                       [
-                        ['zh', '中'],
-                        ['bilingual', '双'],
+                        ['zh', '中文'],
+                        ['bilingual', '双语'],
                         ['en', 'EN'],
                       ] as const
                     ).map(([lang, label]) => (
                       <button
                         key={lang}
                         className={`seg-opt ${state.map.labelLang === lang ? 'active' : ''}`}
-                        style={{ padding: '0 8px' }}
+                        style={{ padding: '0 9px' }}
                         onClick={() => onChangeLabelLang(lang)}
                       >
                         {label}
@@ -443,40 +429,73 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   </div>
                 </div>
 
-                {/* Row 2: Shared slider parameter selector */}
+                {/* Row 2: Decoupled Road / Contour Opacity + 3D Pitch selector (0% = hidden) */}
                 <div className="setting-row">
                   <div className="seg-switch" style={{ width: '100%' }}>
                     <button
-                      className={`seg-opt ${mapSliderKey === 'opacity' ? 'active' : ''}`}
+                      className={`seg-opt ${mapSliderKey === 'roads' ? 'active' : ''}`}
                       style={{ flex: 1 }}
-                      onClick={() => setMapSliderKey('opacity')}
+                      onClick={() => setMapSliderKey('roads')}
                     >
-                      透明度 {Math.round(state.blend.opacity * 100)}%
+                      路网 {Math.round(state.map.roadsOpacity * 100)}%
+                    </button>
+                    <button
+                      className={`seg-opt ${mapSliderKey === 'contours' ? 'active' : ''}`}
+                      style={{ flex: 1 }}
+                      onClick={() => setMapSliderKey('contours')}
+                    >
+                      等高线 {Math.round(state.map.contoursOpacity * 100)}%
                     </button>
                     <button
                       className={`seg-opt ${mapSliderKey === 'pitch' ? 'active' : ''}`}
                       style={{ flex: 1 }}
                       onClick={() => setMapSliderKey('pitch')}
                     >
-                      3D俯仰 {state.map.pitch > 0 ? `${Math.round(state.map.pitch)}°` : '2D'}
+                      3D {state.map.pitch > 0 ? `${Math.round(state.map.pitch)}°` : '2D'}
                     </button>
                   </div>
                 </div>
 
                 {/* Row 3: Single shared range slider */}
-                {mapSliderKey === 'opacity' ? (
+                {mapSliderKey === 'roads' ? (
                   <div className="slider-row">
-                    <span>透明度</span>
+                    <span>路网显示</span>
                     <input
                       type="range"
                       className="range-input"
-                      min={0.2}
+                      min={0}
                       max={1}
-                      step={0.02}
-                      value={state.blend.opacity}
-                      onChange={(e) => onUpdateBlend({ opacity: parseFloat(e.target.value) })}
+                      step={0.05}
+                      value={state.map.roadsOpacity}
+                      onChange={(e) =>
+                        onUpdateMapOpacities({ roadsOpacity: parseFloat(e.target.value) })
+                      }
                     />
-                    <span className="val-mono">{Math.round(state.blend.opacity * 100)}%</span>
+                    <span className="val-mono">
+                      {state.map.roadsOpacity === 0
+                        ? '隐藏'
+                        : `${Math.round(state.map.roadsOpacity * 100)}%`}
+                    </span>
+                  </div>
+                ) : mapSliderKey === 'contours' ? (
+                  <div className="slider-row">
+                    <span>等高线</span>
+                    <input
+                      type="range"
+                      className="range-input"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={state.map.contoursOpacity}
+                      onChange={(e) =>
+                        onUpdateMapOpacities({ contoursOpacity: parseFloat(e.target.value) })
+                      }
+                    />
+                    <span className="val-mono">
+                      {state.map.contoursOpacity === 0
+                        ? '隐藏'
+                        : `${Math.round(state.map.contoursOpacity * 100)}%`}
+                    </span>
                   </div>
                 ) : (
                   <div className="slider-row">

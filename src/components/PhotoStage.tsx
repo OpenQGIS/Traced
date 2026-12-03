@@ -223,13 +223,13 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           }}
         />
 
-        {/* 0B. Dedicated Frosted Backdrop Layer — strictly decoupled from map element opacity so no tinted box appears */}
+        {/* 0B. Dedicated Frosted Backdrop Layer — strictly BELOW map-layer-host (zIndex 2 < 5) so only the photo blurs */}
         {showMap && state.blend.backdropBlur > 0 && (
           <div
             style={{
               position: 'absolute',
               inset: 0,
-              zIndex: 9,
+              zIndex: 2,
               pointerEvents: 'none',
               background: 'transparent',
               backdropFilter: `blur(${state.blend.backdropBlur}px)`,
@@ -239,11 +239,12 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           />
         )}
 
-        {/* 1. MapLibre overlay — ONLY in #/map mode (quick tap without drag opens Map sheet) */}
+        {/* 1. MapLibre overlay — sits ABOVE backdrop blur (zIndex 5) so roads/contours/pin stay razor-sharp */}
         <div
           className="map-layer-host"
           style={{
             inset: 0,
+            zIndex: 5,
             visibility: showMap ? 'visible' : 'hidden',
             pointerEvents: showMap ? 'auto' : 'none',
             opacity: showMap ? state.blend.opacity : 0,

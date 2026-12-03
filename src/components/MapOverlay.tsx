@@ -104,7 +104,9 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
       mapState.showPin,
       mapState.terrain3D,
       mapState.terrainExaggeration,
-      mapState.labelLang
+      mapState.labelLang,
+      mapState.roadsOpacity,
+      mapState.contoursOpacity
     );
 
     const map = new maplibregl.Map({
@@ -205,7 +207,9 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
       mapState.showPin,
       mapState.terrain3D,
       mapState.terrainExaggeration,
-      mapState.labelLang
+      mapState.labelLang,
+      mapState.roadsOpacity,
+      mapState.contoursOpacity
     );
     map.setStyle(style);
   }, [
@@ -218,6 +222,35 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
     mapState.terrainExaggeration,
     mapInstanceRef,
   ]);
+
+  // Real-time decoupled road & contour opacity updates via setPaintProperty (60fps, zero style reload!)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const rOp = Math.max(0, Math.min(1, mapState.roadsOpacity));
+    const cOp = Math.max(0, Math.min(1, mapState.contoursOpacity));
+    const isCity = mapState.mode === 'city';
+
+    const setPaintSafe = (layerId: string, prop: string, val: number) => {
+      try {
+        if (map.getLayer(layerId)) {
+          map.setPaintProperty(layerId, prop, val);
+        }
+      } catch {
+        // Style may still be initializing
+      }
+    };
+
+    setPaintSafe('traced-roads-minor', 'line-opacity', (isCity ? 0.78 : 0.62) * rOp);
+    setPaintSafe('traced-roads-tertiary', 'line-opacity', (isCity ? 0.76 : 0.65) * rOp);
+    setPaintSafe('traced-roads-major', 'line-opacity', (isCity ? 0.94 : 0.82) * rOp);
+    setPaintSafe('traced-railway', 'line-opacity', rOp);
+    setPaintSafe('traced-buildings', 'fill-opacity', rOp);
+
+    setPaintSafe('traced-contours-minor', 'line-opacity', 0.62 * cOp);
+    setPaintSafe('traced-contours-major', 'line-opacity', 0.88 * cOp);
+    setPaintSafe('traced-contours-label', 'text-opacity', cOp);
+  }, [mapState.roadsOpacity, mapState.contoursOpacity, mapState.mode, mapInstanceRef]);
 
   // Update shooting-point red pin GeoJSON data in-place (zero style reload, zero camera race)
   useEffect(() => {

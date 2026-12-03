@@ -85,6 +85,8 @@ export interface MapState {
   pinCoord: [number, number];
   frame: MapFrameRect;
   layers: MapLayerToggles;
+  roadsOpacity: number; // 0..1 independent road network opacity (0 = hidden)
+  contoursOpacity: number; // 0..1 independent contour lines opacity (0 = hidden)
 }
 
 export interface BlendState {
