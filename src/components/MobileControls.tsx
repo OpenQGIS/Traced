@@ -959,7 +959,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       {/* ==================== NATIVE MOBILE BOTTOM ICON BAR ==================== */}
       <nav className="icon-dock-bar" aria-label="功能模块栏">
         <button
-          className={`dock-icon-btn ${state.photo.isDemo ? 'highlight' : ''}`}
+          className="dock-icon-btn"
           onClick={() => photoInputRef.current?.click()}
         >
           <ImagePlus size={18} />
@@ -1035,7 +1035,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         {state.subApp === 'stats' && (
           <>
             <button
-              className="dock-icon-btn highlight"
+              className="dock-icon-btn"
               onClick={() => ocrInputRef.current?.click()}
             >
               <ScanText size={18} />
