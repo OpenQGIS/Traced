@@ -53,6 +53,7 @@ interface PersistedPrefs {
   labelLang?: MapLabelLang;
   opacity?: number;
   featherSize?: number;
+  backdropBlur?: number;
   maskType?: MaskShapeType;
   circle?: CircleMask;
   sector?: SectorMask;
@@ -115,6 +116,7 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
     blend: {
       opacity: prefs.opacity ?? 0.88,
       featherSize: prefs.featherSize ?? 0.28,
+      backdropBlur: prefs.backdropBlur ?? 0,
       maskType: prefs.maskType ?? 'polygon',
       circle: prefs.circle ?? { ...DEFAULT_CIRCLE_MASK },
       sector: prefs.sector ?? { ...DEFAULT_SECTOR_MASK },
@@ -518,6 +520,7 @@ export function App() {
       labelLang: state.map.labelLang,
       opacity: state.blend.opacity,
       featherSize: state.blend.featherSize,
+      backdropBlur: state.blend.backdropBlur,
       maskType: state.blend.maskType,
       circle: state.blend.circle,
       sector: state.blend.sector,
@@ -545,6 +548,7 @@ export function App() {
     state.map.labelLang,
     state.blend.opacity,
     state.blend.featherSize,
+    state.blend.backdropBlur,
     state.blend.maskType,
     state.blend.circle,
     state.blend.sector,

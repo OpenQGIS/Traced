@@ -52,6 +52,40 @@ export function renderCompositeFrame(
 
   // 2A. Transparent MapLibre WebGL Layer + Feathered Polygon Mask (#/map)
   if (showMap && mapCanvas && mapCanvas.width > 0 && mapCanvas.height > 0) {
+    const polyMask = renderBlendMaskCanvas(state.blend, W, H);
+
+    // Optional frosted-glass backdrop blur clipped inside the exact map mask (iOS Safari compatible)
+    if (state.blend.backdropBlur > 0) {
+      const blurPx = Math.max(1, state.blend.backdropBlur * scaleFactor * 1.45);
+      const divisor = Math.max(2, Math.min(24, Math.round(blurPx * 1.4)));
+      const sw = Math.max(24, Math.round(W / divisor));
+      const sh = Math.max(24, Math.round(H / divisor));
+
+      const small = document.createElement('canvas');
+      small.width = sw;
+      small.height = sh;
+      const sctx = small.getContext('2d');
+      if (sctx) {
+        sctx.imageSmoothingEnabled = true;
+        sctx.imageSmoothingQuality = 'high';
+        sctx.drawImage(ctx.canvas, 0, 0, sw, sh);
+
+        const blurLayer = document.createElement('canvas');
+        blurLayer.width = W;
+        blurLayer.height = H;
+        const bctx = blurLayer.getContext('2d');
+        if (bctx) {
+          bctx.imageSmoothingEnabled = true;
+          bctx.imageSmoothingQuality = 'high';
+          bctx.drawImage(small, 0, 0, W, H);
+          bctx.globalCompositeOperation = 'destination-in';
+          bctx.drawImage(polyMask, 0, 0, W, H);
+          bctx.globalCompositeOperation = 'source-over';
+          ctx.drawImage(blurLayer, 0, 0, W, H);
+        }
+      }
+    }
+
     const off = document.createElement('canvas');
     off.width = W;
     off.height = H;
@@ -59,7 +93,6 @@ export function renderCompositeFrame(
     if (octx) {
       octx.drawImage(mapCanvas, 0, 0, W, H);
 
-      const polyMask = renderBlendMaskCanvas(state.blend, W, H);
       octx.globalCompositeOperation = 'destination-in';
       octx.drawImage(polyMask, 0, 0, W, H);
 

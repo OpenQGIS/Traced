@@ -231,6 +231,14 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
             visibility: showMap ? 'visible' : 'hidden',
             pointerEvents: showMap ? 'auto' : 'none',
             opacity: showMap ? state.blend.opacity : 0,
+            backdropFilter:
+              showMap && state.blend.backdropBlur > 0
+                ? `blur(${state.blend.backdropBlur}px)`
+                : undefined,
+            WebkitBackdropFilter:
+              showMap && state.blend.backdropBlur > 0
+                ? `blur(${state.blend.backdropBlur}px)`
+                : undefined,
             ...mapMaskStyle,
           }}
           onPointerDown={(e) => {

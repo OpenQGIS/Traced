@@ -592,6 +592,22 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   <span className="val-mono">{Math.round(state.blend.featherSize * 100)}%</span>
                 </div>
 
+                <div className="slider-row">
+                  <span>背景模糊</span>
+                  <input
+                    type="range"
+                    className="range-input"
+                    min={0}
+                    max={16}
+                    step={1}
+                    value={state.blend.backdropBlur}
+                    onChange={(e) => onUpdateBlend({ backdropBlur: parseFloat(e.target.value) })}
+                  />
+                  <span className="val-mono">
+                    {state.blend.backdropBlur > 0 ? `${state.blend.backdropBlur}px` : '关'}
+                  </span>
+                </div>
+
                 <div className="pill-row">
                   {state.blend.maskType === 'polygon' && (
                     <button

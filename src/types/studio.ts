@@ -90,6 +90,7 @@ export interface MapState {
 export interface BlendState {
   opacity: number;
   featherSize: number; // 0..0.5 soft edge blur ratio
+  backdropBlur: number; // 0..16 px frosted glass blur inside mask frame
   maskType: MaskShapeType;
   circle: CircleMask;
   sector: SectorMask;
