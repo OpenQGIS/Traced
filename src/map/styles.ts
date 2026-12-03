@@ -180,13 +180,13 @@ export function buildTransparentMapStyle(
         'text-halo-width': 1.2,
       },
     },
-    // Early z11-z12.9 urban building footprints decoded independently from viewport z13 tiles
+    // Two-tier early urban building footprints (z11-12.5 -> z13 tiles; z12.5-14 -> z14 high-detail tiles)
     {
       id: 'traced-buildings-hi-fill',
       type: 'fill',
       source: 'traced-buildings-hi',
       minzoom: 11,
-      maxzoom: 13,
+      maxzoom: 14,
       layout: { visibility: vis(toggles.roads) },
       paint: {
         'fill-color': isLight ? 'rgba(255, 255, 255, 0.40)' : 'rgba(17, 22, 29, 0.40)',
@@ -194,13 +194,13 @@ export function buildTransparentMapStyle(
         'fill-opacity': roadsOpacity,
       },
     },
-    // Native z13+ urban building footprints (seamless handoff from traced-buildings-hi at z13)
+    // Native z14+ urban building footprints (seamless handoff from traced-buildings-hi at z14)
     {
       id: 'traced-buildings',
       type: 'fill',
       source: 'openfreemap',
       'source-layer': 'building',
-      minzoom: 13,
+      minzoom: 14,
       layout: { visibility: vis(toggles.roads) },
       paint: {
         'fill-color': isLight ? 'rgba(255, 255, 255, 0.40)' : 'rgba(17, 22, 29, 0.40)',

@@ -3,9 +3,8 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 
 const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
-const TARGET_Z = 13;
 const MAX_TILES_PER_VIEW = 25;
-const MAX_LRU_TILES = 48;
+const MAX_LRU_TILES = 64;
 
 let cachedTileTemplate: string | null = null;
 const tileFeatureCache = new Map<string, GeoJSON.Feature[]>();
@@ -92,10 +91,10 @@ async function fetchBuildingFeaturesForTile(
 }
 
 /**
- * Independent building footprint fetcher for z11.0 ~ z12.9:
- * Fetches z13 PBF tiles covering the viewport (capped at MAX_TILES_PER_VIEW centered on view,
- * with LRU cache & AbortController) and decodes ONLY the `building` layer into `traced-buildings-hi`.
- * At z >= 13.0, clears the GeoJSON source so native openfreemap z13+ buildings take over seamlessly.
+ * Two-tier independent building footprint fetcher:
+ * - z11.0 ~ z12.49 -> fetches z13 building tiles (broad urban fabric)
+ * - z12.5 ~ z13.99 -> fetches z14 high-detail building tiles (crisp footprints early!)
+ * - z >= 14.0 -> clears GeoJSON so native openfreemap z14+ buildings take over seamlessly.
  */
 export async function updateEarlyBuildings(
   map: maplibregl.Map,
@@ -106,24 +105,26 @@ export async function updateEarlyBuildings(
   if (!src || typeof src.setData !== 'function') return;
 
   const zoom = map.getZoom();
-  if (!roadsVisible || zoom < 11.0 || zoom >= 13.0) {
+  if (!roadsVisible || zoom < 11.0 || zoom >= 14.0) {
     src.setData({ type: 'FeatureCollection', features: [] });
     return;
   }
+
+  const targetZ = zoom >= 12.5 ? 14 : 13;
 
   const tpl = await getTileTemplate(signal);
   if (!tpl || signal.aborted) return;
 
   const bounds = map.getBounds();
-  const maxIdx = Math.pow(2, TARGET_Z) - 1;
-  const minX = Math.max(0, Math.min(maxIdx, lng2tile(bounds.getWest(), TARGET_Z)));
-  const maxX = Math.max(0, Math.min(maxIdx, lng2tile(bounds.getEast(), TARGET_Z)));
-  const minY = Math.max(0, Math.min(maxIdx, lat2tile(bounds.getNorth(), TARGET_Z)));
-  const maxY = Math.max(0, Math.min(maxIdx, lat2tile(bounds.getSouth(), TARGET_Z)));
+  const maxIdx = Math.pow(2, targetZ) - 1;
+  const minX = Math.max(0, Math.min(maxIdx, lng2tile(bounds.getWest(), targetZ)));
+  const maxX = Math.max(0, Math.min(maxIdx, lng2tile(bounds.getEast(), targetZ)));
+  const minY = Math.max(0, Math.min(maxIdx, lat2tile(bounds.getNorth(), targetZ)));
+  const maxY = Math.max(0, Math.min(maxIdx, lat2tile(bounds.getSouth(), targetZ)));
 
   const center = map.getCenter();
-  const cx = lng2tile(center.lng, TARGET_Z);
-  const cy = lat2tile(center.lat, TARGET_Z);
+  const cx = lng2tile(center.lng, targetZ);
+  const cy = lat2tile(center.lat, targetZ);
 
   const coords: Array<{ x: number; y: number; dist: number }> = [];
   for (let x = minX; x <= maxX; x++) {
@@ -137,7 +138,7 @@ export async function updateEarlyBuildings(
 
   try {
     const batches = await Promise.all(
-      chosen.map((c) => fetchBuildingFeaturesForTile(tpl, TARGET_Z, c.x, c.y, signal))
+      chosen.map((c) => fetchBuildingFeaturesForTile(tpl, targetZ, c.x, c.y, signal))
     );
     if (signal.aborted) return;
     const allFeatures: GeoJSON.Feature[] = [];
