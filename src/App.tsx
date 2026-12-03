@@ -46,6 +46,7 @@ import { PhotoStage } from './components/PhotoStage';
 import { MobileControls, type ControlSheet } from './components/MobileControls';
 import { HomePortal } from './components/HomePortal';
 import type { KmlPure3DHandle } from './components/KmlPure3DStage';
+import type { TracedAutomationAPI } from './types/tracedApi';
 
 const STORAGE_KEY = 'traced.v1.prefs';
 const THEME_STORAGE_KEY = 'traced.v1.theme';
@@ -1131,6 +1132,176 @@ export function App() {
     },
     [handleSwitchSubApp, handleUploadKml, handleUploadPhoto]
   );
+
+  // Expose standardized window.__TRACED_API__ for AI agents, browser automation & future traced-mcp
+  const liveStateRef = useRef(state);
+  liveStateRef.current = state;
+
+  useEffect(() => {
+    const blobToDataUrl = (blob: Blob): Promise<string> =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          typeof reader.result === 'string'
+            ? resolve(reader.result)
+            : reject(new Error('无法编码图像'));
+        reader.onerror = () => reject(new Error('读取导出结果失败'));
+        reader.readAsDataURL(blob);
+      });
+
+    const api: TracedAutomationAPI = {
+      version: '0.2.0',
+      help: () => ({
+        setMode: "Switch workspace: 'map' | 'kml' | 'stats'",
+        loadPhoto: 'loadPhoto(dataUrlOrHttpUrl, name?) -> Promise<{width, height}>',
+        rotatePhoto: 'rotatePhoto(90 | -90) -> Promise<{width, height}>',
+        setCrop: "setCrop({ cropAspect: 'original'|'3:4'|'9:16'|'1:1'|'4:3', cropOffsetX, cropOffsetY })",
+        loadKmlText: 'loadKmlText(kmlOrGpxString, fileName?)',
+        setCamera: 'setCamera({ center: [lng, lat], zoom, pitch })',
+        setMapOptions: "setMapOptions({ roadsOpacity, contoursOpacity, labelLang: 'off'|'zh'|'bilingual'|'en', showPin, pinCoord })",
+        setMask: "setMask({ maskType: 'polygon'|'circle'|'sector', polygon: [{x,y}], circle: {cx,cy,radius}, sector: {corner,radius}, opacity, featherSize, backdropBlur })",
+        setHud: "setHud({ title, subtitle, caption, titlePosition, textColor: 'light'|'dark', showTitle })",
+        setKmlOptions: 'setKmlOptions({ colorMode, showCurtain, showGroundLine, showPeakLabels, yawDeg, tiltDeg, scale, offsetX, offsetY, cameraMode, durationSec })',
+        setStats: 'setStats({ enabled, template, density, distanceKm, elevGainM, avgSpeedKmh, duration, visibleFields, showTrack2D, showElevProfile, showContours })',
+        exportPng: "exportPng({ maxEdge?: 2400, format?: 'png'|'jpeg' }) -> Promise<{dataUrl, filename, width, height}>",
+        exportGif: 'exportGif() -> Promise<{dataUrl, filename, width, height}>',
+      }),
+      getState: () => structuredClone(liveStateRef.current),
+      setMode: (mode) => handleSwitchSubApp(mode),
+      loadPhoto: async (src, name = 'ai-photo.jpg') => {
+        const dims = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () =>
+            resolve({ width: img.naturalWidth || 1200, height: img.naturalHeight || 1600 });
+          img.onerror = () => reject(new Error('无法加载指定照片 URL'));
+          img.src = src;
+        });
+        setState((prev) => ({
+          ...prev,
+          photo: {
+            ...prev.photo,
+            src,
+            name,
+            width: dims.width,
+            height: dims.height,
+            isDemo: false,
+            cropAspect: 'original',
+            cropOffsetX: 0.5,
+            cropOffsetY: 0.5,
+          },
+          hud: {
+            ...prev.hud,
+            title: prev.photo.isDemo ? '' : prev.hud.title,
+            subtitle: prev.photo.isDemo ? '' : prev.hud.subtitle,
+          },
+        }));
+        return dims;
+      },
+      rotatePhoto: async (deltaDeg) => {
+        const rotated = await rotatePhotoSource(liveStateRef.current.photo.src, deltaDeg);
+        setState((prev) => ({
+          ...prev,
+          photo: {
+            ...prev.photo,
+            src: rotated.url,
+            width: rotated.width,
+            height: rotated.height,
+            cropOffsetX: 0.5,
+            cropOffsetY: 0.5,
+          },
+        }));
+        return { width: rotated.width, height: rotated.height };
+      },
+      setCrop: (patch) =>
+        setState((prev) => ({ ...prev, photo: { ...prev.photo, ...patch } })),
+      loadKmlText: (text, fileName = 'track.kml') => {
+        const parsed = parseTrackFileText(text, fileName);
+        applyParsedKml(parsed, fileName);
+      },
+      setCamera: (patch) => {
+        issueCameraCommand({ type: 'jump', bearing: 0, ...patch });
+      },
+      setMapOptions: (patch) =>
+        setState((prev) => ({
+          ...prev,
+          map: { ...prev.map, ...patch },
+        })),
+      setMask: (patch) =>
+        setState((prev) => ({
+          ...prev,
+          blend: { ...prev.blend, ...patch },
+        })),
+      setHud: (patch) =>
+        setState((prev) => ({
+          ...prev,
+          hud: { ...prev.hud, ...patch },
+        })),
+      setKmlOptions: (patch) =>
+        setState((prev) => ({
+          ...prev,
+          kml: { ...prev.kml, ...patch },
+        })),
+      setStats: (patch) => {
+        if (patch.showContours && !liveStateRef.current.stats.showContours && liveStateRef.current.kml.bounds) {
+          issueCameraCommand({ type: 'fitBounds', bounds: liveStateRef.current.kml.bounds, pitch: 0 });
+        }
+        setState((prev) => ({
+          ...prev,
+          stats: { ...prev.stats, ...patch },
+        }));
+      },
+      exportPng: async (options) => {
+        const result = await exportStillPoster({
+          state: liveStateRef.current,
+          mapInstance: mapInstanceRef.current,
+          kmlPure3D: kmlPure3DRef.current,
+          format: options?.format ?? 'png',
+          maxEdge: options?.maxEdge ?? 2400,
+        });
+        try {
+          const dataUrl = await blobToDataUrl(result.blob);
+          return {
+            dataUrl,
+            filename: result.filename,
+            width: result.width,
+            height: result.height,
+          };
+        } finally {
+          URL.revokeObjectURL(result.url);
+        }
+      },
+      exportGif: async () => {
+        const pure3d = kmlPure3DRef.current;
+        if (!pure3d || !liveStateRef.current.kml.loaded) {
+          throw new Error('请先调用 loadKmlText() 加载轨迹后再导出 GIF');
+        }
+        const result = await exportKmlGif({
+          state: liveStateRef.current,
+          kmlPure3D: pure3d,
+          onProgress: () => undefined,
+        });
+        try {
+          const dataUrl = await blobToDataUrl(result.blob);
+          return {
+            dataUrl,
+            filename: result.filename,
+            width: result.width,
+            height: result.height,
+          };
+        } finally {
+          URL.revokeObjectURL(result.url);
+        }
+      },
+    };
+
+    window.__TRACED_API__ = api;
+    return () => {
+      if (window.__TRACED_API__ === api) {
+        delete window.__TRACED_API__;
+      }
+    };
+  }, [applyParsedKml, handleSwitchSubApp, issueCameraCommand]);
 
   if (routeView === 'home') {
     return (
