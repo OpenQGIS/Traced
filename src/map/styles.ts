@@ -183,7 +183,7 @@ export function buildTransparentMapStyle(
       source: 'openfreemap',
       'source-layer': 'building',
       minzoom: 12.5,
-      layout: { visibility: vis(toggles.roads && mode === 'city') },
+      layout: { visibility: vis(toggles.roads) },
       paint: {
         'fill-color': isLight ? 'rgba(255, 255, 255, 0.10)' : 'rgba(17, 22, 29, 0.10)',
         'fill-outline-color': isLight ? 'rgba(255, 255, 255, 0.22)' : 'rgba(17, 22, 29, 0.20)',

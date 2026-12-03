@@ -101,6 +101,7 @@ interface MobileControlsProps {
   onLoadDemoKml: () => void;
   onUpload2Bulu: (file: File) => void;
   onSwitchMapMode: (mode: MapMode) => void;
+  onToggleMapLayer: (key: 'roads' | 'contours') => void;
   onToggleMap3D: () => void;
   onRecenterPin: () => void;
   onChangeLabelLang: (lang: MapLabelLang) => void;
@@ -126,7 +127,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onUploadKml,
   onLoadDemoKml,
   onUpload2Bulu,
-  onSwitchMapMode,
+  onToggleMapLayer,
   onRecenterPin,
   onChangeLabelLang,
   onSelectGeocode,
@@ -374,18 +375,18 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   </>
                 )}
 
-                {/* Row 1: Style + Language + Quick Icons */}
+                {/* Row 1: Independent Layer Toggles (Roads + Contours can coexist!) + Language + Quick Icons */}
                 <div className="setting-row" style={{ flexWrap: 'wrap', gap: 6 }}>
                   <div className="seg-switch">
                     <button
-                      className={`seg-opt ${state.map.mode === 'city' ? 'active' : ''}`}
-                      onClick={() => onSwitchMapMode('city')}
+                      className={`seg-opt ${state.map.layers.roads ? 'active' : ''}`}
+                      onClick={() => onToggleMapLayer('roads')}
                     >
-                      城市路网
+                      路网
                     </button>
                     <button
-                      className={`seg-opt ${state.map.mode === 'terrain' ? 'active' : ''}`}
-                      onClick={() => onSwitchMapMode('terrain')}
+                      className={`seg-opt ${state.map.layers.contours ? 'active' : ''}`}
+                      onClick={() => onToggleMapLayer('contours')}
                     >
                       等高线
                     </button>

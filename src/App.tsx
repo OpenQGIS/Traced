@@ -1306,6 +1306,20 @@ export function App() {
           onLoadDemoKml={handleLoadDemoKml}
           onUpload2Bulu={handleUpload2Bulu}
           onSwitchMapMode={handleSwitchMapMode}
+          onToggleMapLayer={(key) =>
+            setState((prev) => {
+              const nextLayers = { ...prev.map.layers, [key]: !prev.map.layers[key] };
+              const nextMode = nextLayers.contours && !nextLayers.roads ? 'terrain' : 'city';
+              return {
+                ...prev,
+                map: {
+                  ...prev.map,
+                  mode: nextMode,
+                  layers: nextLayers,
+                },
+              };
+            })
+          }
           onToggleMap3D={handleToggleMap3D}
           onRecenterPin={handleRecenterPin}
           onChangeLabelLang={(labelLang: MapLabelLang) =>

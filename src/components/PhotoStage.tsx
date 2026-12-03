@@ -223,6 +223,22 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           }}
         />
 
+        {/* 0B. Dedicated Frosted Backdrop Layer — strictly decoupled from map element opacity so no tinted box appears */}
+        {showMap && state.blend.backdropBlur > 0 && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 9,
+              pointerEvents: 'none',
+              background: 'transparent',
+              backdropFilter: `blur(${state.blend.backdropBlur}px)`,
+              WebkitBackdropFilter: `blur(${state.blend.backdropBlur}px)`,
+              ...mapMaskStyle,
+            }}
+          />
+        )}
+
         {/* 1. MapLibre overlay — ONLY in #/map mode (quick tap without drag opens Map sheet) */}
         <div
           className="map-layer-host"
@@ -231,14 +247,6 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
             visibility: showMap ? 'visible' : 'hidden',
             pointerEvents: showMap ? 'auto' : 'none',
             opacity: showMap ? state.blend.opacity : 0,
-            backdropFilter:
-              showMap && state.blend.backdropBlur > 0
-                ? `blur(${state.blend.backdropBlur}px)`
-                : undefined,
-            WebkitBackdropFilter:
-              showMap && state.blend.backdropBlur > 0
-                ? `blur(${state.blend.backdropBlur}px)`
-                : undefined,
             ...mapMaskStyle,
           }}
           onPointerDown={(e) => {
