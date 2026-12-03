@@ -116,7 +116,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
       labelLang: 'off' as const,
       showPin: false,
       roadsOpacity: 0,
-      contoursOpacity: state.stats.contoursOpacity,
+      contoursOpacity: 1,
       layers: {
         roads: false,
         water: false,
