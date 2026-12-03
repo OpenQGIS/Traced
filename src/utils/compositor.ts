@@ -221,50 +221,94 @@ function drawOutdoorStatsHud(
 
   const isLight = state.hud.textColor === 'light';
   const ink = isLight ? '#FFFFFF' : '#11161D';
-  const inkMuted = isLight ? 'rgba(255,255,255,0.68)' : 'rgba(17,22,29,0.62)';
+  const inkMuted = isLight ? 'rgba(255,255,255,0.78)' : 'rgba(17,22,29,0.72)';
   const pad = Math.round(44 * s);
   const isDetailed = stats.density === 'detailed';
+
+  const applyTextShadow = () => {
+    ctx.shadowColor = isLight ? 'rgba(0, 0, 0, 0.72)' : 'rgba(255, 255, 255, 0.65)';
+    ctx.shadowBlur = Math.round(6 * s);
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = Math.round(1.5 * s);
+  };
+  const clearShadow = () => {
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+  };
 
   ctx.save();
 
   if (stats.template === 'film-strip') {
-    const barY = H - pad - Math.round(24 * s);
-    if (isDetailed && metaLine) {
+    const hasMeta = isDetailed && Boolean(metaLine);
+    const boxW = W - pad * 2;
+    const boxH = Math.round((hasMeta ? 64 : 42) * s);
+    const boxX = pad;
+    const boxY = H - pad - boxH;
+
+    clearShadow();
+    ctx.fillStyle = isLight ? 'rgba(12, 16, 22, 0.46)' : 'rgba(255, 255, 255, 0.68)';
+    ctx.strokeStyle = isLight ? 'rgba(255, 255, 255, 0.24)' : 'rgba(17, 22, 29, 0.18)';
+    ctx.lineWidth = Math.max(1, s);
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, boxH, Math.round(7 * s));
+    ctx.fill();
+    ctx.stroke();
+
+    if (hasMeta) {
+      applyTextShadow();
       ctx.fillStyle = inkMuted;
       ctx.font = `500 ${Math.round(12 * s)}px "JetBrains Mono", "PingFang SC", sans-serif`;
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(metaLine, W / 2, barY - Math.round(20 * s));
+      ctx.textBaseline = 'middle';
+      ctx.fillText(metaLine, W / 2, boxY + Math.round(16 * s));
+
+      clearShadow();
+      ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.26)' : 'rgba(17,22,29,0.22)';
+      ctx.lineWidth = Math.max(1, s);
+      ctx.beginPath();
+      ctx.moveTo(boxX + Math.round(14 * s), boxY + Math.round(29 * s));
+      ctx.lineTo(boxX + boxW - Math.round(14 * s), boxY + Math.round(29 * s));
+      ctx.stroke();
     }
 
-    ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.28)' : 'rgba(17,22,29,0.25)';
-    ctx.lineWidth = Math.max(1, s);
-    ctx.beginPath();
-    ctx.moveTo(pad, barY - Math.round(12 * s));
-    ctx.lineTo(W - pad, barY - Math.round(12 * s));
-    ctx.stroke();
-
+    applyTextShadow();
     const text = entries.map((e) => `${e.value}${e.unit ? ' ' + e.unit.toUpperCase() : ''}`).join('  ·  ');
     ctx.fillStyle = ink;
     ctx.font = `500 ${Math.round((isDetailed ? 13 : 15) * s)}px "JetBrains Mono", monospace`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ctx.fillText(text, W / 2, barY + Math.round(8 * s));
+    ctx.fillText(text, W / 2, hasMeta ? boxY + Math.round(46 * s) : boxY + boxH / 2);
   } else if (stats.template === 'editorial-grid') {
     const cols = isDetailed ? Math.min(4, Math.ceil(entries.length / 2)) : entries.length;
     const rows = Math.ceil(entries.length / cols);
-    const colW = Math.min(Math.round(150 * s), (W - pad * 2) / cols);
-    const rowH = Math.round(54 * s);
-    const totalW = cols * colW;
-    const startX = (W - totalW) / 2;
-    const topY = H - pad - rows * rowH;
+    const hasMeta = isDetailed && Boolean(metaLine);
+    const metaH = hasMeta ? Math.round(24 * s) : 0;
+    const colW = Math.min(Math.round(150 * s), (W - pad * 2 - Math.round(28 * s)) / cols);
+    const rowH = Math.round(52 * s);
+    const boxW = Math.min(W - pad * 2, cols * colW + Math.round(28 * s));
+    const boxH = Math.round(20 * s) + metaH + rows * rowH;
+    const boxX = (W - boxW) / 2;
+    const boxY = H - pad - boxH;
+    const startX = (W - cols * colW) / 2;
+    const topY = boxY + Math.round(10 * s) + metaH;
 
-    if (isDetailed && metaLine) {
+    clearShadow();
+    ctx.fillStyle = isLight ? 'rgba(12, 16, 22, 0.48)' : 'rgba(255, 255, 255, 0.68)';
+    ctx.strokeStyle = isLight ? 'rgba(255, 255, 255, 0.24)' : 'rgba(17, 22, 29, 0.18)';
+    ctx.lineWidth = Math.max(1, s);
+    ctx.beginPath();
+    ctx.roundRect(boxX, boxY, boxW, boxH, Math.round(9 * s));
+    ctx.fill();
+    ctx.stroke();
+
+    applyTextShadow();
+    if (hasMeta) {
       ctx.fillStyle = inkMuted;
       ctx.font = `500 ${Math.round(12 * s)}px "JetBrains Mono", "PingFang SC", sans-serif`;
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(metaLine, W / 2, topY - Math.round(10 * s));
+      ctx.textBaseline = 'top';
+      ctx.fillText(metaLine, W / 2, boxY + Math.round(10 * s));
     }
 
     entries.forEach((e, idx) => {
