@@ -135,8 +135,9 @@ export function buildTransparentMapStyle(
         visibility: vis(toggles.contours),
       },
       paint: {
-        'line-color': inkFaint,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.55, 14, 0.85],
+        'line-color': inkSoft,
+        'line-opacity': 0.62,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.6, 14, 1.0],
       },
     },
     {
@@ -150,8 +151,9 @@ export function buildTransparentMapStyle(
         visibility: vis(toggles.contours),
       },
       paint: {
-        'line-color': inkSoft,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.0, 14, 1.5],
+        'line-color': ink,
+        'line-opacity': 0.88,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.1, 14, 1.8],
       },
     },
     {

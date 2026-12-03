@@ -15,7 +15,9 @@ export function ensureContourProtocol(): InstanceType<typeof mlcontour.DemSource
     url: TERRARIUM_DEM_URL,
     encoding: 'terrarium',
     maxzoom: 13,
-    worker: true,
+    // Keep worker: false because Vite/Rollup minification breaks maplibre-contour's
+    // inline Function.toString() Blob Worker, causing contour tiles to hang silently.
+    worker: false,
     cacheSize: 120,
     timeoutMs: 12000,
   });
@@ -31,8 +33,11 @@ export function getContourSourceSpec(): maplibregl.VectorSourceSpecification {
       demSource.contourProtocolUrl({
         multiplier: 1,
         thresholds: {
-          9: [100, 500],
-          10: [50, 250],
+          6: [200, 1000],
+          7: [150, 750],
+          8: [100, 500],
+          9: [50, 250],
+          10: [40, 200],
           11: [25, 100],
           12: [20, 100],
           13: [10, 50],
@@ -43,7 +48,7 @@ export function getContourSourceSpec(): maplibregl.VectorSourceSpecification {
         contourLayer: 'contours',
       }),
     ],
-    maxzoom: 15,
+    maxzoom: 14,
   };
 }
 
