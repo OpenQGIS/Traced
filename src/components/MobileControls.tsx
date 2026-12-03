@@ -374,6 +374,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   <div className="seg-switch">
                     {(
                       [
+                        ['off', '关'],
                         ['zh', '中文'],
                         ['bilingual', '双语'],
                         ['en', 'EN'],
@@ -382,7 +383,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                       <button
                         key={lang}
                         className={`seg-opt ${state.map.labelLang === lang ? 'active' : ''}`}
-                        style={{ padding: '0 9px' }}
+                        style={{ padding: '0 8px' }}
                         onClick={() => onChangeLabelLang(lang)}
                       >
                         {label}

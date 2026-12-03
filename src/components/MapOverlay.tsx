@@ -4,6 +4,7 @@ import type { KmlState, MapState } from '../types/studio';
 import { buildTransparentMapStyle } from '../map/styles';
 import { KmlThreeCustomLayer } from '../map/kmlThreeLayer';
 import { updateClippedWaterways } from '../map/waterwayClipper';
+import { updateEarlyBuildings } from '../map/buildingsLoader';
 import { getMaskVisualCenter } from '../utils/polygonMask';
 import type { BlendState } from '../types/studio';
 
@@ -134,11 +135,6 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
 
     mapInstanceRef.current = map;
 
-    map.on('style.load', () => {
-      syncPinSource(map, pinCoordRef.current);
-      ensureKmlLayer(map);
-    });
-
     let clipTimer: number | null = null;
     const scheduleWaterwayClip = () => {
       if (clipTimer) window.clearTimeout(clipTimer);
@@ -147,6 +143,24 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
         updateClippedWaterways(map);
       }, 140);
     };
+
+    let bldgTimer: number | null = null;
+    let bldgAbort: AbortController | null = null;
+    const scheduleEarlyBuildings = () => {
+      if (bldgTimer) window.clearTimeout(bldgTimer);
+      if (bldgAbort) bldgAbort.abort();
+      bldgTimer = window.setTimeout(() => {
+        bldgTimer = null;
+        bldgAbort = new AbortController();
+        void updateEarlyBuildings(map, bldgAbort.signal, true);
+      }, 180);
+    };
+
+    map.on('style.load', () => {
+      syncPinSource(map, pinCoordRef.current);
+      ensureKmlLayer(map);
+      scheduleEarlyBuildings();
+    });
 
     const handleSourceData = (e: maplibregl.MapSourceDataEvent) => {
       if (e.sourceId === 'openfreemap' && e.isSourceLoaded) {
@@ -167,8 +181,13 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
       });
     };
 
+    const handleMoveEnd = () => {
+      scheduleWaterwayClip();
+      scheduleEarlyBuildings();
+    };
+
     map.on('move', handleMove);
-    map.on('moveend', scheduleWaterwayClip);
+    map.on('moveend', handleMoveEnd);
     map.on('sourcedata', handleSourceData);
 
     const ro = new ResizeObserver(() => {
@@ -178,9 +197,11 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
 
     return () => {
       if (clipTimer) window.clearTimeout(clipTimer);
+      if (bldgTimer) window.clearTimeout(bldgTimer);
+      if (bldgAbort) bldgAbort.abort();
       ro.disconnect();
       map.off('move', handleMove);
-      map.off('moveend', scheduleWaterwayClip);
+      map.off('moveend', handleMoveEnd);
       map.off('sourcedata', handleSourceData);
       map.remove();
       mapInstanceRef.current = null;
@@ -245,6 +266,7 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
     setPaintSafe('traced-roads-major', 'line-opacity', 1.0 * rOp);
     setPaintSafe('traced-railway', 'line-opacity', 0.82 * rOp);
     setPaintSafe('traced-buildings', 'fill-opacity', rOp);
+    setPaintSafe('traced-buildings-hi-fill', 'fill-opacity', rOp);
 
     setPaintSafe('traced-contours-minor', 'line-opacity', 0.62 * cOp);
     setPaintSafe('traced-contours-major', 'line-opacity', 0.88 * cOp);

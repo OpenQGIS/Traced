@@ -1,7 +1,7 @@
 export type SubAppMode = 'map' | 'kml' | 'stats';
 export type RouteView = 'home' | SubAppMode;
 export type MapMode = 'city' | 'terrain';
-export type MapLabelLang = 'zh' | 'en' | 'bilingual';
+export type MapLabelLang = 'off' | 'zh' | 'en' | 'bilingual';
 export type ToolMode = 'pan' | 'polygon';
 export type KmlColorMode = 'solid' | 'elevation';
 export type CameraAnimMode = 'grow' | 'orbit' | 'grow-orbit';

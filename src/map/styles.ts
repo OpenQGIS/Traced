@@ -61,6 +61,7 @@ export function buildTransparentMapStyle(
   const haloColor = isLight ? 'rgba(10, 16, 28, 0.45)' : 'rgba(255, 255, 255, 0.65)';
 
   const vis = (flag: boolean): 'visible' | 'none' => (flag ? 'visible' : 'none');
+  const showLabels = toggles.labels && labelLang !== 'off';
 
   const layers: LayerSpecification[] = [
     // Parks / green landcover (city & subtle terrain)
@@ -170,7 +171,7 @@ export function buildTransparentMapStyle(
         'text-font': ['Noto Sans Regular'],
         'text-size': 8,
         'text-max-angle': 25,
-        visibility: vis(toggles.contours && toggles.labels),
+        visibility: vis(toggles.contours && showLabels),
       },
       paint: {
         'text-color': inkSoft,
@@ -179,13 +180,27 @@ export function buildTransparentMapStyle(
         'text-halo-width': 1.2,
       },
     },
-    // Urban building footprints (rendered as soon as OpenFreeMap z13 building tiles load)
+    // Early z11-z12.9 urban building footprints decoded independently from viewport z13 tiles
+    {
+      id: 'traced-buildings-hi-fill',
+      type: 'fill',
+      source: 'traced-buildings-hi',
+      minzoom: 11,
+      maxzoom: 13,
+      layout: { visibility: vis(toggles.roads) },
+      paint: {
+        'fill-color': isLight ? 'rgba(255, 255, 255, 0.40)' : 'rgba(17, 22, 29, 0.40)',
+        'fill-outline-color': isLight ? 'rgba(255, 255, 255, 0.70)' : 'rgba(17, 22, 29, 0.70)',
+        'fill-opacity': roadsOpacity,
+      },
+    },
+    // Native z13+ urban building footprints (seamless handoff from traced-buildings-hi at z13)
     {
       id: 'traced-buildings',
       type: 'fill',
       source: 'openfreemap',
       'source-layer': 'building',
-      minzoom: 12.5,
+      minzoom: 13,
       layout: { visibility: vis(toggles.roads) },
       paint: {
         'fill-color': isLight ? 'rgba(255, 255, 255, 0.40)' : 'rgba(17, 22, 29, 0.40)',
@@ -282,7 +297,7 @@ export function buildTransparentMapStyle(
         'text-font': ['Noto Sans Italic'],
         'text-size': ['interpolate', ['linear'], ['zoom'], 10, 8, 14, 9.5],
         'text-letter-spacing': labelLang === 'en' ? 0.12 : 0.05,
-        visibility: vis(toggles.labels && toggles.water),
+        visibility: vis(showLabels && toggles.water),
       },
       paint: {
         'text-color': isLight ? 'rgba(220,240,255,0.88)' : 'rgba(20,65,115,0.85)',
@@ -305,7 +320,7 @@ export function buildTransparentMapStyle(
         'text-font': ['Noto Sans Regular'],
         'text-size': 8.5,
         'text-offset': [0, 0.8],
-        visibility: vis(toggles.labels && mode === 'terrain'),
+        visibility: vis(showLabels && mode === 'terrain'),
       },
       paint: {
         'text-color': ink,
@@ -318,14 +333,16 @@ export function buildTransparentMapStyle(
       type: 'symbol',
       source: 'openfreemap',
       'source-layer': 'place',
-      filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'suburb', 'neighbourhood', 'quarter']]],
+      // Keep major city/town/district labels only (exclude dense urban neighbourhood/quarter clutter)
+      filter: ['in', ['get', 'class'], ['literal', ['city', 'town', 'suburb']]],
       layout: {
         'text-field': nameExpr,
         'text-font': ['Noto Sans Regular'],
         'text-size': ['interpolate', ['linear'], ['zoom'], 10, 8.5, 14, 10],
+        'text-padding': 16,
         'text-transform': labelLang === 'en' ? 'uppercase' : 'none',
         'text-letter-spacing': labelLang === 'en' ? 0.12 : 0.05,
-        visibility: vis(toggles.labels),
+        visibility: vis(showLabels),
       },
       paint: {
         'text-color': ink,
@@ -371,6 +388,13 @@ export function buildTransparentMapStyle(
       },
       contours: getContourSourceSpec(),
       'terrain-dem': getTerrainDemSourceSpec(),
+      'traced-buildings-hi': {
+        type: 'geojson',
+        data: {
+          type: 'FeatureCollection',
+          features: [],
+        },
+      },
       'traced-waterway-clipped': {
         type: 'geojson',
         data: {
