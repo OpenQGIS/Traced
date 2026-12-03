@@ -14,6 +14,7 @@ interface PolygonMaskEditorProps {
   onChange: (nextPoints: PolygonPoint[], selectedIndex: number | null) => void;
   onCircleChange: (nextCircle: CircleMask) => void;
   onSectorChange: (nextSector: SectorMask) => void;
+  onPanMapBy?: (dxPx: number, dyPx: number) => void;
 }
 
 function snapEdge(v: number): number {
@@ -43,15 +44,26 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
   onChange,
   onCircleChange,
   onSectorChange,
+  onPanMapBy,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const draggingIndexRef = useRef<number | null>(null);
   const polyMoveRef = useRef<{
     startX: number;
     startY: number;
+    lastDxPx: number;
+    lastDyPx: number;
     origPoints: PolygonPoint[];
   } | null>(null);
-  const circleDragRef = useRef<'move' | 'resize' | null>(null);
+  const circleDragRef = useRef<{
+    mode: 'move' | 'resize';
+    startClientX: number;
+    startClientY: number;
+    origCx: number;
+    origCy: number;
+    lastCxPx: number;
+    lastCyPx: number;
+  } | null>(null);
   const sectorDragRef = useRef<boolean>(false);
 
   if (!active) return null;
@@ -135,32 +147,61 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
     );
   }
 
-  // ==================== CIRCLE MODE (2 HANDLES, MAP PAN/ZOOM PASSES THROUGH) ====================
+  // ==================== CIRCLE MODE (2 HANDLES, ALLOWS OVERFLOW + INWARD HANDLE + MAP LOCK) ====================
   if (maskType === 'circle') {
     const minDim = Math.max(1, Math.min(width, height));
     const cxPx = circle.cx * width;
     const cyPx = circle.cy * height;
     const rPx = Math.max(20, circle.radius * minDim);
-    const handleX = Math.min(width - 10, cxPx + rPx);
-    const handleY = cyPx;
+
+    // Smart inward direction: point from circle center toward photo center (0.5, 0.5)
+    // so in any of the 9-grid quadrants (even when circle extends outside photo),
+    // the radius handle ALWAYS sits cleanly on the inner visible arc!
+    const toCenterX = width * 0.5 - cxPx;
+    const toCenterY = height * 0.5 - cyPx;
+    const toCenterDist = Math.hypot(toCenterX, toCenterY);
+    const inwardAngle = toCenterDist > 12 ? Math.atan2(toCenterY, toCenterX) : 0;
+
+    const handleX = Math.max(14, Math.min(width - 14, cxPx + Math.cos(inwardAngle) * rPx));
+    const handleY = Math.max(14, Math.min(height - 14, cyPx + Math.sin(inwardAngle) * rPx));
+
+    // Keep move handle reachable inside the frame even if circle center was dragged outside photo bounds
+    const moveHandleX = Math.max(20, Math.min(width - 20, cxPx));
+    const moveHandleY = Math.max(20, Math.min(height - 20, cyPx));
 
     const handleCircleMove = (e: React.PointerEvent) => {
-      const mode = circleDragRef.current;
-      if (!mode) return;
+      const drag = circleDragRef.current;
+      if (!drag) return;
       const rect = svgRef.current?.getBoundingClientRect();
       if (!rect || rect.width < 1 || rect.height < 1) return;
-      const px = e.clientX - rect.left;
-      const py = e.clientY - rect.top;
 
-      if (mode === 'move') {
+      if (drag.mode === 'move') {
+        const dxNorm = (e.clientX - drag.startClientX) / rect.width;
+        const dyNorm = (e.clientY - drag.startClientY) / rect.height;
+        // Allow circle center to extend beyond photo edges ([-0.35, 1.35]) for crescent/edge arcs
+        const nextCx = Math.max(-0.35, Math.min(1.35, drag.origCx + dxNorm));
+        const nextCy = Math.max(-0.35, Math.min(1.35, drag.origCy + dyNorm));
+        const nextCxPx = nextCx * rect.width;
+        const nextCyPx = nextCy * rect.height;
+        const stepDx = nextCxPx - drag.lastCxPx;
+        const stepDy = nextCyPx - drag.lastCyPx;
+        drag.lastCxPx = nextCxPx;
+        drag.lastCyPx = nextCyPx;
+
         onCircleChange({
           ...circle,
-          cx: Math.max(0.08, Math.min(0.92, px / rect.width)),
-          cy: Math.max(0.08, Math.min(0.92, py / rect.height)),
+          cx: nextCx,
+          cy: nextCy,
         });
+        // Lock map content 1:1 with frame movement
+        if (onPanMapBy && (Math.abs(stepDx) > 0.01 || Math.abs(stepDy) > 0.01)) {
+          onPanMapBy(stepDx, stepDy);
+        }
       } else {
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
         const distPx = Math.hypot(px - circle.cx * rect.width, py - circle.cy * rect.height);
-        const nextR = Math.max(0.12, Math.min(0.65, distPx / Math.min(rect.width, rect.height)));
+        const nextR = Math.max(0.12, Math.min(1.15, distPx / Math.min(rect.width, rect.height)));
         onCircleChange({ ...circle, radius: nextR });
       }
     };
@@ -193,14 +234,25 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
           style={{ pointerEvents: 'none' }}
         />
 
-        {/* Handle 1: Center move handle (drag to move entire circle frame) */}
+        {/* Handle 1: Move handle (locked 1:1 with map content) */}
         <g
-          transform={`translate(${cxPx}, ${cyPx})`}
+          transform={`translate(${moveHandleX}, ${moveHandleY})`}
           style={{ pointerEvents: 'all', cursor: 'move' }}
           onPointerDown={(e) => {
             e.stopPropagation();
             (e.currentTarget as Element).setPointerCapture(e.pointerId);
-            circleDragRef.current = 'move';
+            const rect = svgRef.current?.getBoundingClientRect();
+            const rw = rect?.width || width;
+            const rh = rect?.height || height;
+            circleDragRef.current = {
+              mode: 'move',
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+              origCx: circle.cx,
+              origCy: circle.cy,
+              lastCxPx: circle.cx * rw,
+              lastCyPx: circle.cy * rh,
+            };
           }}
         >
           <circle r={24} fill="transparent" />
@@ -209,14 +261,22 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
           <line x1={0} y1={-5} x2={0} y2={5} stroke="#FFFFFF" strokeWidth={1.6} />
         </g>
 
-        {/* Handle 2: Right-edge radius resize handle */}
+        {/* Handle 2: Smart inward-facing radius handle (always on the visible inner arc) */}
         <g
           transform={`translate(${handleX}, ${handleY})`}
-          style={{ pointerEvents: 'all', cursor: 'ew-resize' }}
+          style={{ pointerEvents: 'all', cursor: 'nwse-resize' }}
           onPointerDown={(e) => {
             e.stopPropagation();
             (e.currentTarget as Element).setPointerCapture(e.pointerId);
-            circleDragRef.current = 'resize';
+            circleDragRef.current = {
+              mode: 'resize',
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+              origCx: circle.cx,
+              origCy: circle.cy,
+              lastCxPx: cxPx,
+              lastCyPx: cyPx,
+            };
           }}
         >
           <circle r={24} fill="transparent" />
@@ -256,6 +316,8 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
     polyMoveRef.current = {
       startX: e.clientX,
       startY: e.clientY,
+      lastDxPx: 0,
+      lastDyPx: 0,
       origPoints: points.map((p) => ({ ...p })),
     };
   };
@@ -281,11 +343,21 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
       const clampedDx = Math.max(-minX, Math.min(1 - maxX, dx));
       const clampedDy = Math.max(-minY, Math.min(1 - maxY, dy));
 
+      const curDxPx = clampedDx * rect.width;
+      const curDyPx = clampedDy * rect.height;
+      const stepDx = curDxPx - polyMoveRef.current.lastDxPx;
+      const stepDy = curDyPx - polyMoveRef.current.lastDyPx;
+      polyMoveRef.current.lastDxPx = curDxPx;
+      polyMoveRef.current.lastDyPx = curDyPx;
+
       const moved = polyMoveRef.current.origPoints.map((p) => ({
         x: p.x + clampedDx,
         y: p.y + clampedDy,
       }));
       onChange(moved, null);
+      if (onPanMapBy && (Math.abs(stepDx) > 0.01 || Math.abs(stepDy) > 0.01)) {
+        onPanMapBy(stepDx, stepDy);
+      }
       return;
     }
 

@@ -128,18 +128,67 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
   }, [state.photo.width, state.photo.height, state.photo.cropAspect]);
 
   const polygonMaskUrl = useMemo(() => {
+    if (state.blend.maskType !== 'polygon') return '';
     const maskW = Math.max(120, Math.round(stageSize.width * 0.75));
     const maskH = Math.max(120, Math.round(stageSize.height * 0.75));
     const canvas = renderBlendMaskCanvas(state.blend, maskW, maskH);
     return canvas.toDataURL('image/png');
   }, [
     state.blend.maskType,
-    state.blend.circle,
-    state.blend.sector,
     state.blend.polygon,
     state.blend.featherSize,
     stageSize.width,
     stageSize.height,
+  ]);
+
+  // Compute GPU-native CSS mask for circle & sector (zero PNG decode flicker at 60fps!),
+  // falling back to offscreen Canvas mask for arbitrary polygons.
+  const mapMaskStyle = useMemo(() => {
+    const w = Math.max(1, stageSize.width);
+    const h = Math.max(1, stageSize.height);
+    const minDim = Math.min(w, h);
+    const feather = Math.max(0, Math.min(0.5, state.blend.featherSize));
+
+    if (state.blend.maskType === 'circle') {
+      const cxPx = state.blend.circle.cx * w;
+      const cyPx = state.blend.circle.cy * h;
+      const outerR = Math.max(12, state.blend.circle.radius * minDim);
+      const innerPct = Math.max(0, Math.round((1 - feather * 1.4) * 100));
+      const grad = `radial-gradient(circle ${outerR.toFixed(1)}px at ${cxPx.toFixed(1)}px ${cyPx.toFixed(1)}px, #fff ${innerPct}%, rgba(255,255,255,0) 100%)`;
+      return {
+        WebkitMaskImage: grad,
+        maskImage: grad,
+      };
+    }
+
+    if (state.blend.maskType === 'sector') {
+      const isLeft = state.blend.sector.corner.endsWith('left');
+      const isTop = state.blend.sector.corner.startsWith('top');
+      const cxPx = isLeft ? 0 : w;
+      const cyPx = isTop ? 0 : h;
+      const outerR = Math.max(24, state.blend.sector.radius * minDim);
+      const innerPct = Math.max(0, Math.round((1 - feather * 1.4) * 100));
+      const grad = `radial-gradient(circle ${outerR.toFixed(1)}px at ${cxPx.toFixed(1)}px ${cyPx.toFixed(1)}px, #fff ${innerPct}%, rgba(255,255,255,0) 100%)`;
+      return {
+        WebkitMaskImage: grad,
+        maskImage: grad,
+      };
+    }
+
+    return {
+      WebkitMaskImage: `url(${polygonMaskUrl})`,
+      maskImage: `url(${polygonMaskUrl})`,
+      WebkitMaskSize: '100% 100%',
+      maskSize: '100% 100%',
+    };
+  }, [
+    stageSize.width,
+    stageSize.height,
+    state.blend.maskType,
+    state.blend.circle,
+    state.blend.sector,
+    state.blend.featherSize,
+    polygonMaskUrl,
   ]);
 
   useEffect(() => {
@@ -182,10 +231,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
             visibility: showMap ? 'visible' : 'hidden',
             pointerEvents: showMap ? 'auto' : 'none',
             opacity: showMap ? state.blend.opacity : 0,
-            WebkitMaskImage: `url(${polygonMaskUrl})`,
-            maskImage: `url(${polygonMaskUrl})`,
-            WebkitMaskSize: '100% 100%',
-            maskSize: '100% 100%',
+            ...mapMaskStyle,
           }}
           onPointerDown={(e) => {
             tapStartRef.current = { x: e.clientX, y: e.clientY };
@@ -240,6 +286,12 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           onChange={onPolygonChange}
           onCircleChange={onCircleChange}
           onSectorChange={onSectorChange}
+          onPanMapBy={(dxPx, dyPx) => {
+            const map = mapInstanceRef.current;
+            if (map && (Math.abs(dxPx) > 0.01 || Math.abs(dyPx) > 0.01)) {
+              map.panBy([-dxPx, -dyPx], { animate: false });
+            }
+          }}
         />
 
         {/* 4. Title & Logo Watermark HUD (tap directly to edit!) */}
