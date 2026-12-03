@@ -6,6 +6,21 @@ export type KmlColorMode = 'solid' | 'elevation';
 export type CameraAnimMode = 'grow' | 'orbit' | 'grow-orbit';
 export type StatsTemplate = 'film-strip' | 'editorial-grid' | 'glass-hud';
 export type StatsPosition = 'bottom' | 'bottom-left' | 'bottom-right';
+export type CropAspect = 'original' | '3:4' | '9:16' | '1:1' | '4:3';
+export type AnchorPosition =
+  | 'top-left'
+  | 'top-center'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-center'
+  | 'bottom-right';
+
+export interface WatermarkState {
+  src: string; // ObjectURL / DataURL / remote image URL (SVG, PNG, WebP, JPG)
+  position: AnchorPosition;
+  size: number; // 0.06..0.32 relative to photo width
+  opacity: number; // 0.15..1
+}
 
 export interface PolygonPoint {
   x: number; // 0..1 normalized to photo stage
@@ -18,6 +33,9 @@ export interface PhotoState {
   width: number;
   height: number;
   isDemo: boolean;
+  cropAspect: CropAspect;
+  cropOffsetX: number; // 0..1 horizontal pan when cropped
+  cropOffsetY: number; // 0..1 vertical pan when cropped
   exifGps?: { lng: number; lat: number };
   takenAt?: string;
 }
@@ -144,6 +162,8 @@ export interface CartoHudState {
   coordText: string;
   textColor: 'light' | 'dark';
   showTitle: boolean;
+  titlePosition: AnchorPosition;
+  watermark: WatermarkState;
 }
 
 export interface StudioState {

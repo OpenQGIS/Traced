@@ -4,11 +4,42 @@ import { ImagePlus } from 'lucide-react';
 import type { PolygonPoint, StudioState } from '../types/studio';
 import type { KmlThreeCustomLayer } from '../map/kmlThreeLayer';
 import { renderPolygonMaskCanvas } from '../utils/polygonMask';
+import { getTargetAspect } from '../utils/cropMath';
 import { MapOverlay } from './MapOverlay';
 import { PolygonMaskEditor } from './PolygonMaskEditor';
 import { KmlPure3DStage, type KmlPure3DHandle } from './KmlPure3DStage';
 import { CartoHUD } from './CartoHUD';
 import { OutdoorStatsHUD } from './OutdoorStatsHUD';
+import type { KmlState } from '../types/studio';
+
+const HIDDEN_KML_FOR_MAP: KmlState = {
+  loaded: false,
+  fileName: '',
+  points: [],
+  waypoints: [],
+  bounds: null,
+  stats: { distanceKm: 0, elevGainM: 0, elevLossM: 0, maxEleM: 0, minEleM: 0 },
+  visible: false,
+  colorMode: 'solid',
+  solidColor: '#FFFFFF',
+  lineWidth: 2,
+  elevationScale: 1,
+  showCurtain: false,
+  curtainOpacity: 0,
+  showMarker: false,
+  showPeakLabels: false,
+  yawDeg: 0,
+  tiltDeg: 30,
+  scale: 1,
+  offsetX: 0,
+  offsetY: 0,
+  dragMode: 'orbit',
+  progress: 1,
+  isPlaying: false,
+  cameraMode: 'grow',
+  durationSec: 8,
+  fps: 30,
+};
 
 interface PhotoStageProps {
   state: StudioState;
@@ -64,7 +95,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
       if (!vp) return;
       const availW = Math.max(200, vp.clientWidth - 20);
       const availH = Math.max(200, vp.clientHeight - 16);
-      const aspect = state.photo.width / Math.max(1, state.photo.height);
+      const aspect = getTargetAspect(state.photo);
 
       let w = availW;
       let h = w / aspect;
@@ -79,7 +110,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
     const ro = new ResizeObserver(updateSize);
     if (viewportRef.current) ro.observe(viewportRef.current);
     return () => ro.disconnect();
-  }, [state.photo.width, state.photo.height]);
+  }, [state.photo.width, state.photo.height, state.photo.cropAspect]);
 
   const polygonMaskUrl = useMemo(() => {
     const maskW = Math.max(120, Math.round(stageSize.width * 0.75));
@@ -114,7 +145,16 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
       }}
     >
       <div className="stage-frame" style={{ width: stageSize.width, height: stageSize.height }}>
-        <img className="stage-photo" src={state.photo.src} alt={state.photo.name} />
+        <img
+          className="stage-photo"
+          src={state.photo.src}
+          alt={state.photo.name}
+          style={{
+            objectPosition: `${Math.round(state.photo.cropOffsetX * 100)}% ${Math.round(
+              state.photo.cropOffsetY * 100
+            )}%`,
+          }}
+        />
 
         {/* 1. MapLibre overlay — ONLY in #/map mode */}
         <div
@@ -132,7 +172,8 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
         >
           <MapOverlay
             mapState={state.map}
-            kmlState={{ ...state.kml, visible: false }}
+            kmlState={HIDDEN_KML_FOR_MAP}
+            polygon={state.blend.polygon}
             textColor={state.hud.textColor}
             interactive={showMap && state.tool === 'pan'}
             cameraCommand={cameraCommand}
@@ -166,8 +207,8 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           onChange={onPolygonChange}
         />
 
-        {/* 4. Title HUD (shown in #/map and #/stats; kept clean in #/kml) */}
-        {!showPureKml && <CartoHUD subApp={state.subApp} hud={state.hud} />}
+        {/* 4. Title & Logo Watermark HUD */}
+        <CartoHUD subApp={state.subApp} hud={state.hud} />
 
         {/* 5. Outdoor Stats HUD */}
         <OutdoorStatsHUD

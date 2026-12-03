@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   ImagePlus,
+  Crop,
   Search,
   Pentagon,
   Hand,
@@ -14,23 +15,40 @@ import {
   Sun,
   Moon,
 } from 'lucide-react';
-import { DEFAULT_SKY_POLYGON } from '../utils/polygonMask';
+import { buildPresetPolygon, type MaskShapePreset } from '../utils/polygonMask';
+import {
+  CROP_ASPECT_OPTIONS,
+  computeCoverSourceRect,
+  getTargetAspect,
+} from '../utils/cropMath';
 import type {
+  AnchorPosition,
   BlendState,
   CartoHudState,
   KmlState,
   MapLabelLang,
   MapMode,
   OutdoorStatsState,
+  PhotoState,
   StudioState,
   ToolMode,
 } from '../types/studio';
+
+const ANCHOR_OPTIONS: Array<[AnchorPosition, string]> = [
+  ['top-left', '左上'],
+  ['top-center', '顶中'],
+  ['top-right', '右上'],
+  ['bottom-left', '左下'],
+  ['bottom-center', '底中'],
+  ['bottom-right', '右下'],
+];
 import { searchPlace, type GeocodeResult } from '../map/geoUtils';
 
 interface MobileControlsProps {
   state: StudioState;
   ocrStatus: { running: boolean; progress: number; message: string };
   onUploadPhoto: (file: File) => void;
+  onUpdatePhoto: (patch: Partial<PhotoState>) => void;
   onUploadKml: (file: File) => void;
   onLoadDemoKml: () => void;
   onUpload2Bulu: (file: File) => void;
@@ -50,6 +68,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   state,
   ocrStatus,
   onUploadPhoto,
+  onUpdatePhoto,
   onUploadKml,
   onLoadDemoKml,
   onUpload2Bulu,
@@ -65,6 +84,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onUpdateHud,
 }) => {
   const [mapPanel, setMapPanel] = useState<'style' | 'text'>('style');
+  const [cropOpen, setCropOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -73,6 +93,19 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const kmlInputRef = useRef<HTMLInputElement>(null);
   const ocrInputRef = useRef<HTMLInputElement>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+
+  const handleUploadLogoFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onUpdateHud({
+          watermark: { ...state.hud.watermark, src: reader.result },
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,6 +118,14 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       setSearching(false);
     }
   };
+
+  const cropInfo = computeCoverSourceRect(
+    state.photo.width,
+    state.photo.height,
+    getTargetAspect(state.photo),
+    state.photo.cropOffsetX,
+    state.photo.cropOffsetY
+  );
 
   return (
     <section className="mobile-dock" aria-label="编辑控制区">
@@ -121,6 +162,64 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           e.target.value = '';
         }}
       />
+      <input
+        ref={logoInputRef}
+        type="file"
+        accept="image/svg+xml,image/png,image/webp,image/jpeg,.svg,.png"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleUploadLogoFile(f);
+          e.target.value = '';
+        }}
+      />
+
+      {/* Compact collapsible aspect-ratio cropper shared across all 3 sub-apps */}
+      {cropOpen && (
+        <div className="simple-card" style={{ marginBottom: 8 }}>
+          <div className="pill-row">
+            {CROP_ASPECT_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                className={`pill-btn ${state.photo.cropAspect === opt.id ? 'active' : ''}`}
+                style={{ fontSize: 11.5 }}
+                onClick={() =>
+                  onUpdatePhoto({
+                    cropAspect: opt.id,
+                    cropOffsetX: 0.5,
+                    cropOffsetY: 0.5,
+                  })
+                }
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          {cropInfo.axis !== 'none' && (
+            <div className="slider-row">
+              <span>{cropInfo.axis === 'x' ? '左右裁切' : '上下裁切'}</span>
+              <input
+                type="range"
+                className="range-input"
+                min={0}
+                max={1}
+                step={0.01}
+                value={cropInfo.axis === 'x' ? state.photo.cropOffsetX : state.photo.cropOffsetY}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  onUpdatePhoto(cropInfo.axis === 'x' ? { cropOffsetX: v } : { cropOffsetY: v });
+                }}
+              />
+              <span className="val-mono">
+                {Math.round(
+                  (cropInfo.axis === 'x' ? state.photo.cropOffsetX : state.photo.cropOffsetY) * 100
+                )}
+                %
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ==================== SUB-APP 1: MAP POSTER (#/map) ==================== */}
       {state.subApp === 'map' && (
@@ -133,6 +232,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             >
               <ImagePlus size={15} />
               {state.photo.isDemo ? '上传照片' : '换照片'}
+            </button>
+            <button
+              className={`chip-btn icon-only ${cropOpen || state.photo.cropAspect !== 'original' ? 'active' : ''}`}
+              title="裁剪比例 (3:4 / 9:16 / 1:1 / 4:3)"
+              onClick={() => setCropOpen((v) => !v)}
+            >
+              <Crop size={15} />
             </button>
             <button
               className={`chip-btn ${searchOpen ? 'active' : ''}`}
@@ -152,7 +258,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               className={`chip-btn ${mapPanel === 'text' ? 'active' : ''}`}
               onClick={() => setMapPanel((p) => (p === 'style' ? 'text' : 'style'))}
             >
-              {mapPanel === 'text' ? '调地图' : '改文字'}
+              {mapPanel === 'text' ? '调地图' : '文字/水印'}
             </button>
           </div>
 
@@ -192,6 +298,31 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
           {state.tool === 'polygon' ? (
             <div className="simple-card">
+              <div className="pill-row">
+                {(
+                  [
+                    ['sky', '天空区'],
+                    ['rect', '矩形'],
+                    ['circle', '圆形'],
+                    ['full', '全图'],
+                  ] as Array<[MaskShapePreset, string]>
+                ).map(([preset, label]) => (
+                  <button
+                    key={preset}
+                    className="pill-btn"
+                    onClick={() => {
+                      const aspect = state.photo.width / Math.max(1, state.photo.height);
+                      onUpdateBlend({
+                        polygon: buildPresetPolygon(preset, aspect),
+                        selectedVertexIndex: null,
+                        featherSize: preset === 'circle' || preset === 'rect' ? 0.06 : 0.28,
+                      });
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="slider-row">
                 <span>边界羽化</span>
                 <input
@@ -231,8 +362,9 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   className="pill-btn"
                   onClick={() =>
                     onUpdateBlend({
-                      polygon: DEFAULT_SKY_POLYGON.map((p) => ({ ...p })),
+                      polygon: buildPresetPolygon('sky'),
                       selectedVertexIndex: null,
+                      featherSize: 0.28,
                     })
                   }
                 >
@@ -240,7 +372,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   重置边界
                 </button>
               </div>
-              <div className="hint-line">拖动白点贴合天际线 · 点边上「+」新增节点</div>
+              <div className="hint-line">选预设形状后仍可拖动白点微调 · 点「+」新增节点</div>
             </div>
           ) : mapPanel === 'style' ? (
             <div className="simple-card">
@@ -358,6 +490,101 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 value={state.hud.caption}
                 onChange={(e) => onUpdateHud({ caption: e.target.value })}
               />
+
+              <div className="slider-row" style={{ gap: 6 }}>
+                <span>文字位置</span>
+                <div className="grid-3-tight" style={{ flex: 1 }}>
+                  {ANCHOR_OPTIONS.map(([pos, label]) => (
+                    <button
+                      key={pos}
+                      className={`pill-btn ${state.hud.titlePosition === pos ? 'active' : ''}`}
+                      style={{ height: 26, fontSize: 11 }}
+                      onClick={() => onUpdateHud({ titlePosition: pos, showTitle: true })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="inline-form">
+                <button
+                  className="btn-compact"
+                  onClick={() => logoInputRef.current?.click()}
+                >
+                  上传 Logo
+                </button>
+                <input
+                  className="input"
+                  placeholder="或粘贴 SVG / PNG 图片网址"
+                  value={
+                    state.hud.watermark.src.startsWith('data:')
+                      ? '已上传本地 Logo'
+                      : state.hud.watermark.src
+                  }
+                  onChange={(e) =>
+                    onUpdateHud({
+                      watermark: { ...state.hud.watermark, src: e.target.value },
+                    })
+                  }
+                />
+                {state.hud.watermark.src && (
+                  <button
+                    className="btn-compact"
+                    onClick={() =>
+                      onUpdateHud({ watermark: { ...state.hud.watermark, src: '' } })
+                    }
+                  >
+                    清除
+                  </button>
+                )}
+              </div>
+
+              {state.hud.watermark.src && (
+                <>
+                  <div className="slider-row" style={{ gap: 6 }}>
+                    <span>Logo位置</span>
+                    <div className="grid-3-tight" style={{ flex: 1 }}>
+                      {ANCHOR_OPTIONS.map(([pos, label]) => (
+                        <button
+                          key={pos}
+                          className={`pill-btn ${state.hud.watermark.position === pos ? 'active' : ''}`}
+                          style={{ height: 26, fontSize: 11 }}
+                          onClick={() =>
+                            onUpdateHud({
+                              watermark: { ...state.hud.watermark, position: pos },
+                            })
+                          }
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="slider-row">
+                    <span>Logo大小</span>
+                    <input
+                      type="range"
+                      className="range-input"
+                      min={0.06}
+                      max={0.32}
+                      step={0.01}
+                      value={state.hud.watermark.size}
+                      onChange={(e) =>
+                        onUpdateHud({
+                          watermark: {
+                            ...state.hud.watermark,
+                            size: parseFloat(e.target.value),
+                          },
+                        })
+                      }
+                    />
+                    <span className="val-mono">
+                      {Math.round(state.hud.watermark.size * 100)}%
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -373,6 +600,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             >
               <ImagePlus size={15} />
               {state.photo.isDemo ? '上传照片' : '换照片'}
+            </button>
+            <button
+              className={`chip-btn icon-only ${cropOpen || state.photo.cropAspect !== 'original' ? 'active' : ''}`}
+              title="裁剪比例 (3:4 / 9:16 / 1:1 / 4:3)"
+              onClick={() => setCropOpen((v) => !v)}
+            >
+              <Crop size={15} />
             </button>
             <button className="chip-btn primary" onClick={() => kmlInputRef.current?.click()}>
               <Route size={15} />
@@ -510,6 +744,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             >
               <ImagePlus size={15} />
               {state.photo.isDemo ? '上传照片' : '换照片'}
+            </button>
+            <button
+              className={`chip-btn icon-only ${cropOpen || state.photo.cropAspect !== 'original' ? 'active' : ''}`}
+              title="裁剪比例 (3:4 / 9:16 / 1:1 / 4:3)"
+              onClick={() => setCropOpen((v) => !v)}
+            >
+              <Crop size={15} />
             </button>
             <button
               className="chip-btn primary"

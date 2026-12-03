@@ -2,6 +2,7 @@ import type maplibregl from 'maplibre-gl';
 import type { StudioState } from '../types/studio';
 import type { KmlPure3DHandle } from '../components/KmlPure3DStage';
 import { renderCompositeFrame } from './compositor';
+import { computeExportDimensions, getTargetAspect } from './cropMath';
 
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -25,6 +26,20 @@ export function loadImageElement(src: string): Promise<HTMLImageElement> {
     img.onerror = () => reject(new Error('无法加载底图用于导出'));
     img.src = src;
   });
+}
+
+/**
+ * Safely preload an optional watermark image (SVG/PNG/URL). Returns null on error/CORS failure
+ * so export never breaks even if a third-party URL blocks anonymous CORS.
+ */
+async function tryLoadWatermark(src: string): Promise<HTMLImageElement | null> {
+  const clean = src.trim();
+  if (!clean) return null;
+  try {
+    return await loadImageElement(clean);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -60,11 +75,19 @@ export async function exportStillPoster(options: {
   maxEdge?: number;
 }): Promise<void> {
   const { state, mapInstance, kmlPure3D, format = 'png', maxEdge = 2400 } = options;
-  const img = await loadImageElement(state.photo.src);
+  const [img, watermarkImg] = await Promise.all([
+    loadImageElement(state.photo.src),
+    tryLoadWatermark(state.hud.watermark.src),
+  ]);
 
-  const ratio = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
-  const W = Math.round(img.naturalWidth * ratio);
-  const H = Math.round(img.naturalHeight * ratio);
+  const targetAspect = getTargetAspect(state.photo);
+  const { W, H } = computeExportDimensions(
+    img.naturalWidth,
+    img.naturalHeight,
+    targetAspect,
+    maxEdge,
+    false
+  );
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -96,6 +119,7 @@ export async function exportStillPoster(options: {
       mapCanvas: state.subApp === 'map' ? mapInstance?.getCanvas() ?? null : null,
       kml3dCanvas: state.subApp === 'kml' ? kmlPure3D?.getCanvas() ?? null : null,
       kmlCallouts: state.subApp === 'kml' ? kmlPure3D?.getCallouts() ?? [] : [],
+      watermarkImage: watermarkImg,
       targetWidth: W,
       targetHeight: H,
     });
@@ -130,12 +154,19 @@ export async function exportKmlVideo(options: {
   onProgress: (ratio: number) => void;
 }): Promise<string> {
   const { state, kmlPure3D, onProgress } = options;
-  const img = await loadImageElement(state.photo.src);
+  const [img, watermarkImg] = await Promise.all([
+    loadImageElement(state.photo.src),
+    tryLoadWatermark(state.hud.watermark.src),
+  ]);
 
-  const maxDim = 1280;
-  const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
-  const W = Math.max(2, Math.floor((img.naturalWidth * scale) / 2) * 2);
-  const H = Math.max(2, Math.floor((img.naturalHeight * scale) / 2) * 2);
+  const targetAspect = getTargetAspect(state.photo);
+  const { W, H } = computeExportDimensions(
+    img.naturalWidth,
+    img.naturalHeight,
+    targetAspect,
+    1280,
+    true
+  );
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -205,6 +236,7 @@ export async function exportKmlVideo(options: {
         mapCanvas: null,
         kml3dCanvas: kmlPure3D.getCanvas(),
         kmlCallouts: callouts,
+        watermarkImage: watermarkImg,
         targetWidth: W,
         targetHeight: H,
       });

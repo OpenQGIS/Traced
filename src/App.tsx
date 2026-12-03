@@ -4,16 +4,19 @@ import { Download, Video } from 'lucide-react';
 import {
   formatCoordText,
   parseSubAppFromHash,
+  type AnchorPosition,
   type BlendState,
   type CartoHudState,
   type KmlState,
   type MapLabelLang,
   type MapMode,
   type OutdoorStatsState,
+  type PhotoState,
   type PolygonPoint,
   type StudioState,
   type SubAppMode,
   type ToolMode,
+  type WatermarkState,
 } from './types/studio';
 import { createDemoBackdropDataUrl } from './utils/demoPhoto';
 import { DEFAULT_SKY_POLYGON } from './utils/polygonMask';
@@ -35,9 +38,8 @@ interface PersistedPrefs {
   featherSize?: number;
   polygon?: PolygonPoint[];
   textColor?: 'light' | 'dark';
-  title?: string;
-  subtitle?: string;
-  caption?: string;
+  titlePosition?: AnchorPosition;
+  watermark?: WatermarkState;
   statsTemplate?: OutdoorStatsState['template'];
   distanceKm?: string;
   elevGainM?: string;
@@ -68,6 +70,9 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
       width: 1200,
       height: 1600,
       isDemo: true,
+      cropAspect: 'original',
+      cropOffsetX: 0.5,
+      cropOffsetY: 0.5,
     },
     tool: 'pan',
     map: {
@@ -150,12 +155,19 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
       },
     },
     hud: {
-      title: prefs.title ?? (isTerrainInit ? 'TOYA LAKE' : 'MELBOURNE'),
-      subtitle: prefs.subtitle ?? (isTerrainInit ? 'HOKKAIDO · CALDERA' : 'SOUTHBANK · YARRA RIVER'),
-      caption: prefs.caption ?? '',
+      title: isTerrainInit ? '洞爷湖' : '墨尔本',
+      subtitle: isTerrainInit ? 'HOKKAIDO · TOYA LAKE' : 'MELBOURNE · YARRA RIVER',
+      caption: '',
       coordText: formatCoordText(defaultLng, defaultLat),
       textColor: prefs.textColor ?? 'light',
       showTitle: true,
+      titlePosition: prefs.titlePosition ?? 'top-left',
+      watermark: prefs.watermark ?? {
+        src: '',
+        position: 'bottom-right',
+        size: 0.14,
+        opacity: 0.85,
+      },
     },
   };
 }
@@ -272,9 +284,11 @@ export function App() {
       featherSize: state.blend.featherSize,
       polygon: state.blend.polygon,
       textColor: state.hud.textColor,
-      title: state.hud.title,
-      subtitle: state.hud.subtitle,
-      caption: state.hud.caption,
+      titlePosition: state.hud.titlePosition,
+      watermark:
+        state.hud.watermark.src.length < 300_000
+          ? state.hud.watermark
+          : { ...state.hud.watermark, src: '' },
       statsTemplate: state.stats.template,
       distanceKm: state.stats.distanceKm,
       elevGainM: state.stats.elevGainM,
@@ -293,9 +307,8 @@ export function App() {
     state.blend.featherSize,
     state.blend.polygon,
     state.hud.textColor,
-    state.hud.title,
-    state.hud.subtitle,
-    state.hud.caption,
+    state.hud.titlePosition,
+    state.hud.watermark,
     state.stats.template,
     state.stats.distanceKm,
     state.stats.elevGainM,
@@ -339,6 +352,9 @@ export function App() {
             width: dims.w,
             height: dims.h,
             isDemo: false,
+            cropAspect: 'original',
+            cropOffsetX: 0.5,
+            cropOffsetY: 0.5,
             exifGps: exif.gps,
             takenAt: exif.takenAt,
           },
@@ -408,6 +424,9 @@ export function App() {
           bounds: parsed.bounds,
           stats: parsed.stats,
           visible: true,
+          offsetX: 0,
+          offsetY: 0.08,
+          scale: 0.95,
           progress: 1,
           isPlaying: false,
         },
@@ -521,7 +540,8 @@ export function App() {
     return () => window.removeEventListener('paste', onPaste);
   }, [handleUpload2Bulu, state.subApp]);
 
-  // Pure 3D KML animation preview loop (zero map dependency)
+  // Pure 3D KML animation preview loop — renders directly via WebGL ref (zero 60fps React re-renders,
+  // preventing GPU context pressure/blackout and keeping playback silky smooth)
   useEffect(() => {
     if (!state.kml.isPlaying || !state.kml.loaded) return;
     let rafId = 0;
@@ -530,10 +550,12 @@ export function App() {
     const startTime = performance.now();
     const initialYaw = state.kml.yawDeg;
     const mode = state.kml.cameraMode;
+    let lastProgress = startProgress;
+    let lastYaw = initialYaw;
 
     const tick = (now: number) => {
       const dt = Math.min(1, (now - startTime) / durationMs);
-      const nextProgress = mode === 'orbit' ? 1 : Math.min(1, startProgress + dt);
+      const nextProgress = mode === 'orbit' ? 1 : Math.min(1, startProgress + dt * (1 - startProgress));
       const nextYaw =
         mode === 'orbit'
           ? initialYaw + dt * 360
@@ -541,23 +563,38 @@ export function App() {
             ? initialYaw + dt * 65
             : initialYaw;
 
-      setState((prev) => ({
-        ...prev,
-        kml: {
-          ...prev.kml,
-          progress: nextProgress,
-          yawDeg: nextYaw,
-          isPlaying: dt < 1 && (mode === 'orbit' || nextProgress < 1),
-        },
-      }));
+      lastProgress = nextProgress;
+      lastYaw = nextYaw;
+      kmlPure3DRef.current?.renderAt(nextProgress, nextYaw);
 
-      if (dt < 1 && (mode === 'orbit' || nextProgress < 1)) {
+      if (dt < 1) {
         rafId = requestAnimationFrame(tick);
+      } else {
+        setState((prev) => ({
+          ...prev,
+          kml: {
+            ...prev.kml,
+            progress: nextProgress,
+            yawDeg: nextYaw,
+            isPlaying: false,
+          },
+        }));
       }
     };
 
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      // Persist paused frame if user clicked pause mid-animation
+      setState((prev) =>
+        prev.kml.isPlaying
+          ? prev
+          : {
+              ...prev,
+              kml: { ...prev.kml, progress: lastProgress, yawDeg: lastYaw },
+            }
+      );
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.kml.isPlaying]);
 
@@ -810,6 +847,9 @@ export function App() {
           state={state}
           ocrStatus={ocrStatus}
           onUploadPhoto={handleUploadPhoto}
+          onUpdatePhoto={(patch: Partial<PhotoState>) =>
+            setState((prev) => ({ ...prev, photo: { ...prev.photo, ...patch } }))
+          }
           onUploadKml={handleUploadKml}
           onLoadDemoKml={handleLoadDemoKml}
           onUpload2Bulu={handleUpload2Bulu}

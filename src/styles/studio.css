@@ -309,10 +309,7 @@ body,
 }
 
 .hud-title-block {
-  position: absolute;
-  top: 5%;
-  left: 5.5%;
-  max-width: 72%;
+  max-width: 78%;
 }
 
 .hud-title {
@@ -686,6 +683,12 @@ body,
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
+}
+
+.grid-3-tight {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
 }
 
 .grid-4-compact {

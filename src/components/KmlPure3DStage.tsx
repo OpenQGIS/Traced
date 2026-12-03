@@ -54,6 +54,8 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
     const curtainRef = useRef<THREE.Mesh | null>(null);
     const markerRef = useRef<THREE.Group | null>(null);
     const localPtsRef = useRef<THREE.Vector3[]>([]);
+    const curvePtsRef = useRef<THREE.Vector3[]>([]);
+    const tubularSegsRef = useRef<number>(120);
     const maxPtIdxRef = useRef<number>(0);
     const minPtIdxRef = useRef<number>(0);
     const calloutsRef = useRef<ProjectedCallout[]>([]);
@@ -95,7 +97,13 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
       cameraRef.current = camera;
       groupRef.current = group;
 
+      const onContextLost = (e: Event) => {
+        e.preventDefault();
+      };
+      canvas.addEventListener('webglcontextlost', onContextLost, false);
+
       return () => {
+        canvas.removeEventListener('webglcontextlost', onContextLost);
         renderer.dispose();
         rendererRef.current = null;
         sceneRef.current = null;
@@ -199,20 +207,42 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
 
       const solid = new THREE.Color(kml.solidColor || '#FFFFFF');
 
-      // 1. 3D Glowing Tube
-      const curve = new THREE.CatmullRomCurve3(vectors);
-      const tubularSegments = Math.min(640, Math.max(72, vectors.length * 2));
+      // 1. Sample uniform arc-length points along CatmullRomCurve3 so Tube, Curtain, and Runner Dot
+      // share the EXACT same segment parameterization (zero drift between line tip and dot!)
+      const rawCurve = new THREE.CatmullRomCurve3(vectors);
+      const tubularSegments = Math.min(480, Math.max(80, vectors.length * 2));
+      tubularSegsRef.current = tubularSegments;
+      const spacedPts = rawCurve.getSpacedPoints(tubularSegments);
+      curvePtsRef.current = spacedPts;
+
+      // Rebuild curve from evenly spaced points so TubeGeometry's parameter u matches spacedPts[i] 1:1
+      const uniformCurve = new THREE.CatmullRomCurve3(spacedPts);
       const radialSegments = 8;
       const radius = 0.012 * (kml.lineWidth / 2.2);
-      const tubeGeo = new THREE.TubeGeometry(curve, tubularSegments, radius, radialSegments, false);
+      const tubeGeo = new THREE.TubeGeometry(
+        uniformCurve,
+        tubularSegments,
+        radius,
+        radialSegments,
+        false
+      );
+
+      // Compute normalized elevation for each spaced point
+      let minSpacedY = Infinity;
+      let maxSpacedY = -Infinity;
+      for (const sp of spacedPts) {
+        if (sp.y < minSpacedY) minSpacedY = sp.y;
+        if (sp.y > maxSpacedY) maxSpacedY = sp.y;
+      }
+      const spacedSpanY = Math.max(0.001, maxSpacedY - minSpacedY);
+      const spacedNormEles = spacedPts.map((sp) => (sp.y - minSpacedY) / spacedSpanY);
 
       const posAttr = tubeGeo.attributes.position;
       const colors = new Float32Array(posAttr.count * 3);
       const ringVerts = radialSegments + 1;
       for (let seg = 0; seg <= tubularSegments; seg++) {
-        const u = seg / tubularSegments;
-        const idx = Math.min(normEles.length - 1, Math.round(u * (normEles.length - 1)));
-        const col = kml.colorMode === 'elevation' ? elevationColor(normEles[idx]) : solid;
+        const col =
+          kml.colorMode === 'elevation' ? elevationColor(spacedNormEles[seg]) : solid;
         for (let r = 0; r < ringVerts; r++) {
           const vi = seg * ringVerts + r;
           if (vi < posAttr.count) {
@@ -226,22 +256,22 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
 
       const tubeMat = new THREE.MeshBasicMaterial({
         vertexColors: true,
-        transparent: true,
-        opacity: 0.98,
+        transparent: false,
       });
       const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+      tubeMesh.renderOrder = 1;
       tubeRef.current = tubeMesh;
       group.add(tubeMesh);
 
-      // 2. Translucent Vertical Elevation Curtain (Hiko-style frosted drop)
-      const n = vectors.length;
+      // 2. Translucent Vertical Elevation Curtain built from the EXACT same spacedPts
+      const n = spacedPts.length;
       const curtainPos = new Float32Array(n * 2 * 3);
       const curtainCols = new Float32Array(n * 2 * 4);
       const curtainIdx: number[] = [];
 
       for (let i = 0; i < n; i++) {
-        const v = vectors[i];
-        const col = kml.colorMode === 'elevation' ? elevationColor(normEles[i]) : solid;
+        const v = spacedPts[i];
+        const col = kml.colorMode === 'elevation' ? elevationColor(spacedNormEles[i]) : solid;
 
         const top = i * 2;
         curtainPos[top * 3] = v.x;
@@ -285,18 +315,28 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
       curtainRef.current = curtainMesh;
       group.add(curtainMesh);
 
-      // 3. Animated Runner Dot (coral-orange core + crisp white ring)
+      // 3. Animated Runner Dot (always renders cleanly ABOVE tube & curtain, no line poking into dot)
       const markerGroup = new THREE.Group();
       const ring = new THREE.Mesh(
         new THREE.SphereGeometry(radius * 3.1, 16, 16),
-        new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false })
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+        })
       );
-      ring.renderOrder = 2;
+      ring.renderOrder = 10;
       const core = new THREE.Mesh(
         new THREE.SphereGeometry(radius * 2.1, 16, 16),
-        new THREE.MeshBasicMaterial({ color: '#F26430', depthTest: false })
+        new THREE.MeshBasicMaterial({
+          color: '#F26430',
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+        })
       );
-      core.renderOrder = 3;
+      core.renderOrder = 11;
       markerGroup.add(ring, core);
       markerRef.current = markerGroup;
       group.add(markerGroup);
@@ -325,16 +365,16 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
         return [];
       }
 
-      const p = Math.max(0.01, Math.min(1, progress));
+      const p = Math.max(0.005, Math.min(1, progress));
+      const totalSegs = tubularSegsRef.current;
+      const activeSegs = Math.max(1, Math.min(totalSegs, Math.round(totalSegs * p)));
 
       if (tubeRef.current) {
         tubeRef.current.visible = cur.visible;
         const idxAttr = tubeRef.current.geometry.index;
         if (idxAttr) {
-          const total = idxAttr.count;
           const perSeg = 8 * 6;
-          const segs = Math.max(1, Math.floor((total / perSeg) * p));
-          tubeRef.current.geometry.setDrawRange(0, Math.min(total, segs * perSeg));
+          tubeRef.current.geometry.setDrawRange(0, Math.min(idxAttr.count, activeSegs * perSeg));
         }
       }
 
@@ -342,19 +382,18 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
         curtainRef.current.visible = cur.visible && cur.showCurtain;
         const idxAttr = curtainRef.current.geometry.index;
         if (idxAttr) {
-          const total = idxAttr.count;
-          const segs = Math.max(1, Math.floor((total / 6) * p));
-          curtainRef.current.geometry.setDrawRange(0, Math.min(total, segs * 6));
+          curtainRef.current.geometry.setDrawRange(0, Math.min(idxAttr.count, activeSegs * 6));
         }
       }
 
       if (markerRef.current) {
         markerRef.current.visible = cur.visible && cur.showMarker;
-        const fIdx = p * (pts.length - 1);
-        const i0 = Math.floor(fIdx);
-        const i1 = Math.min(pts.length - 1, i0 + 1);
-        const t = fIdx - i0;
-        markerRef.current.position.lerpVectors(pts[i0], pts[i1], t);
+        const cPts = curvePtsRef.current;
+        if (cPts.length > activeSegs) {
+          markerRef.current.position.copy(cPts[activeSegs]);
+        } else if (cPts.length > 0) {
+          markerRef.current.position.copy(cPts[cPts.length - 1]);
+        }
       }
 
       // Position camera in spherical orbit around center

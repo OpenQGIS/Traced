@@ -4,10 +4,13 @@ import type { KmlState, MapState } from '../types/studio';
 import { buildTransparentMapStyle } from '../map/styles';
 import { KmlThreeCustomLayer } from '../map/kmlThreeLayer';
 import { updateClippedWaterways } from '../map/waterwayClipper';
+import { getPolygonVisualCenter } from '../utils/polygonMask';
+import type { PolygonPoint } from '../types/studio';
 
 interface MapOverlayProps {
   mapState: MapState;
   kmlState: KmlState;
+  polygon: PolygonPoint[];
   textColor: 'light' | 'dark';
   interactive: boolean;
   cameraCommand: {
@@ -32,6 +35,7 @@ interface MapOverlayProps {
 export const MapOverlay: React.FC<MapOverlayProps> = ({
   mapState,
   kmlState,
+  polygon,
   textColor,
   interactive,
   cameraCommand,
@@ -44,6 +48,8 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
   kmlStateRef.current = kmlState;
   const pinCoordRef = useRef(mapState.pinCoord);
   pinCoordRef.current = mapState.pinCoord;
+  const polygonRef = useRef(polygon);
+  polygonRef.current = polygon;
   const didMountStyleRef = useRef(false);
 
   const syncPinSource = (map: maplibregl.Map, coord: [number, number]) => {
@@ -252,6 +258,11 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
       if (!mapInstanceRef.current) return;
       try {
         map.resize();
+        const container = map.getContainer();
+        const vc = getPolygonVisualCenter(polygonRef.current);
+        const offsetX = (vc.x - 0.5) * container.clientWidth;
+        const offsetY = (vc.y - 0.5) * container.clientHeight;
+
         if (cameraCommand.type === 'fitBounds' && cameraCommand.bounds) {
           const [minLng, minLat, maxLng, maxLat] = cameraCommand.bounds;
           map.fitBounds(
@@ -273,6 +284,9 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
             bearing: 0,
             pitch: cameraCommand.pitch ?? map.getPitch(),
           });
+          if (cameraCommand.center) {
+            map.panBy([-offsetX, -offsetY], { duration: 0 });
+          }
         } else if (cameraCommand.type === 'jump') {
           map.jumpTo({
             center: cameraCommand.center ?? map.getCenter(),
@@ -280,6 +294,9 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
             bearing: 0,
             pitch: cameraCommand.pitch ?? map.getPitch(),
           });
+          if (cameraCommand.center) {
+            map.panBy([-offsetX, -offsetY], { duration: 0 });
+          }
         }
       } catch {
         // Ignore transient style swap errors

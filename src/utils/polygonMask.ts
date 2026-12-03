@@ -1,5 +1,7 @@
 import type { PolygonPoint } from '../types/studio';
 
+export type MaskShapePreset = 'sky' | 'rect' | 'circle' | 'full';
+
 export const DEFAULT_SKY_POLYGON: PolygonPoint[] = [
   { x: 0, y: 0 },
   { x: 1, y: 0 },
@@ -8,6 +10,73 @@ export const DEFAULT_SKY_POLYGON: PolygonPoint[] = [
   { x: 0.34, y: 0.67 },
   { x: 0, y: 0.63 },
 ];
+
+/**
+ * Compute the visual bounding-box center [0..1, 0..1] of a polygon mask,
+ * so MapLibre can place the GPS pin / track dead-center inside the visible mask shape.
+ */
+export function getPolygonVisualCenter(points: PolygonPoint[]): PolygonPoint {
+  if (!points || points.length < 3) return { x: 0.5, y: 0.5 };
+  let minX = Infinity,
+    maxX = -Infinity,
+    minY = Infinity,
+    maxY = -Infinity;
+  for (const p of points) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return {
+    x: (minX + maxX) * 0.5,
+    y: (minY + maxY) * 0.5,
+  };
+}
+
+/**
+ * Generate a normalized [0..1] polygon for common cartographic mask presets,
+ * using the photo's aspect ratio so the circle preset is a true geometric circle.
+ */
+export function buildPresetPolygon(
+  preset: MaskShapePreset,
+  aspectRatio = 0.75
+): PolygonPoint[] {
+  if (preset === 'sky') {
+    return DEFAULT_SKY_POLYGON.map((p) => ({ ...p }));
+  }
+  if (preset === 'full') {
+    return [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0, y: 1 },
+    ];
+  }
+  if (preset === 'rect') {
+    return [
+      { x: 0.08, y: 0.08 },
+      { x: 0.92, y: 0.08 },
+      { x: 0.92, y: 0.58 },
+      { x: 0.08, y: 0.58 },
+    ];
+  }
+  // True circle in upper-center of the photo (16 vertices, smooth & editable)
+  const aspect = Math.max(0.4, Math.min(2.5, aspectRatio));
+  const rx = aspect >= 1 ? 0.28 / aspect : 0.34;
+  const ry = rx * aspect;
+  const cx = 0.5;
+  const cy = Math.min(0.46, Math.max(ry + 0.06, 0.38));
+  const count = 16;
+  const pts: PolygonPoint[] = [];
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
+    pts.push({
+      x: Math.max(0.02, Math.min(0.98, cx + rx * Math.cos(angle))),
+      y: Math.max(0.02, Math.min(0.98, cy + ry * Math.sin(angle))),
+    });
+  }
+  return pts;
+}
 
 /**
  * Render a feathered white-on-transparent polygon mask canvas.

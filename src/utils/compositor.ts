@@ -1,6 +1,7 @@
 import type { StudioState } from '../types/studio';
 import type { ProjectedCallout } from '../components/KmlPure3DStage';
 import { renderPolygonMaskCanvas } from './polygonMask';
+import { computeCoverSourceRect, getTargetAspect } from './cropMath';
 
 export interface CompositeInput {
   state: StudioState;
@@ -8,6 +9,7 @@ export interface CompositeInput {
   mapCanvas: HTMLCanvasElement | null;
   kml3dCanvas?: HTMLCanvasElement | null;
   kmlCallouts?: ProjectedCallout[];
+  watermarkImage?: HTMLImageElement | null;
   targetWidth: number;
   targetHeight: number;
 }
@@ -25,6 +27,7 @@ export function renderCompositeFrame(
     mapCanvas,
     kml3dCanvas,
     kmlCallouts,
+    watermarkImage,
     targetWidth: W,
     targetHeight: H,
   } = input;
@@ -34,8 +37,16 @@ export function renderCompositeFrame(
 
   ctx.clearRect(0, 0, W, H);
 
-  // 1. Base Photograph
-  ctx.drawImage(photoImage, 0, 0, W, H);
+  // 1. Base Photograph (exact cover-crop matching live preview)
+  const targetAspect = getTargetAspect(state.photo);
+  const srcRect = computeCoverSourceRect(
+    photoImage.naturalWidth || photoImage.width,
+    photoImage.naturalHeight || photoImage.height,
+    targetAspect,
+    state.photo.cropOffsetX,
+    state.photo.cropOffsetY
+  );
+  ctx.drawImage(photoImage, srcRect.sx, srcRect.sy, srcRect.sw, srcRect.sh, 0, 0, W, H);
 
   // 2A. Transparent MapLibre WebGL Layer + Feathered Polygon Mask (#/map)
   if (showMap && mapCanvas && mapCanvas.width > 0 && mapCanvas.height > 0) {
@@ -122,36 +133,79 @@ export function renderCompositeFrame(
   ctx.shadowBlur = 10 * scaleFactor;
 
   if (!showPureKml && state.hud.showTitle) {
-    let cursorY = pad;
-    ctx.fillStyle = ink;
-    ctx.textBaseline = 'top';
-    ctx.textAlign = 'left';
+    const pos = state.hud.titlePosition;
+    const isTop = pos.startsWith('top');
+    const isLeft = pos.endsWith('left');
+    const isRight = pos.endsWith('right');
 
+    const lines: Array<{ text: string; font: string; color: string; lineH: number }> = [];
     if (state.hud.title) {
-      ctx.font = `600 ${Math.round(52 * scaleFactor)}px "Cormorant Garamond", "Noto Serif SC", Georgia, serif`;
-      ctx.fillText(state.hud.title, pad, cursorY);
-      cursorY += Math.round(60 * scaleFactor);
+      lines.push({
+        text: state.hud.title,
+        font: `600 ${Math.round(52 * scaleFactor)}px "Cormorant Garamond", "Noto Serif SC", Georgia, serif`,
+        color: ink,
+        lineH: Math.round(60 * scaleFactor),
+      });
     }
     if (state.hud.subtitle) {
-      ctx.fillStyle = inkMuted;
-      ctx.font = `500 ${Math.round(16 * scaleFactor)}px "Inter", "Noto Serif SC", sans-serif`;
-      ctx.fillText(state.hud.subtitle.toUpperCase(), pad, cursorY);
-      cursorY += Math.round(24 * scaleFactor);
+      lines.push({
+        text: state.hud.subtitle.toUpperCase(),
+        font: `500 ${Math.round(16 * scaleFactor)}px "Inter", "Noto Serif SC", sans-serif`,
+        color: inkMuted,
+        lineH: Math.round(24 * scaleFactor),
+      });
     }
     if (showMap && state.hud.coordText) {
-      ctx.fillStyle = inkSubtle;
-      ctx.font = `500 ${Math.round(13 * scaleFactor)}px "JetBrains Mono", monospace`;
-      ctx.fillText(state.hud.coordText, pad, cursorY);
-      cursorY += Math.round(24 * scaleFactor);
+      lines.push({
+        text: state.hud.coordText,
+        font: `500 ${Math.round(13 * scaleFactor)}px "JetBrains Mono", monospace`,
+        color: inkSubtle,
+        lineH: Math.round(22 * scaleFactor),
+      });
     }
     if (state.hud.caption) {
-      ctx.fillStyle = inkMuted;
-      ctx.font = `italic 500 ${Math.round(15 * scaleFactor)}px "Cormorant Garamond", "Noto Serif SC", serif`;
-      ctx.fillText(state.hud.caption, pad, cursorY + Math.round(4 * scaleFactor));
+      lines.push({
+        text: state.hud.caption,
+        font: `italic 500 ${Math.round(15 * scaleFactor)}px "Cormorant Garamond", "Noto Serif SC", serif`,
+        color: inkMuted,
+        lineH: Math.round(22 * scaleFactor),
+      });
+    }
+
+    const totalH = lines.reduce((sum, l) => sum + l.lineH, 0);
+    let cursorY = isTop ? pad : H - pad - totalH;
+    const anchorX = isLeft ? pad : isRight ? W - pad : W / 2;
+
+    ctx.textBaseline = 'top';
+    ctx.textAlign = isLeft ? 'left' : isRight ? 'right' : 'center';
+
+    for (const line of lines) {
+      ctx.fillStyle = line.color;
+      ctx.font = line.font;
+      ctx.fillText(line.text, anchorX, cursorY);
+      cursorY += line.lineH;
     }
   }
 
   ctx.restore();
+
+  // 3B. Custom Logo Watermark (SVG / PNG / URL)
+  if (watermarkImage && watermarkImage.naturalWidth > 0 && watermarkImage.naturalHeight > 0) {
+    const wm = state.hud.watermark;
+    const wmW = Math.round(W * wm.size);
+    const wmH = Math.round(wmW * (watermarkImage.naturalHeight / watermarkImage.naturalWidth));
+    const isTop = wm.position.startsWith('top');
+    const isLeft = wm.position.endsWith('left');
+    const isRight = wm.position.endsWith('right');
+
+    const wx = isLeft ? pad : isRight ? W - pad - wmW : Math.round((W - wmW) / 2);
+    const wy = isTop ? pad : H - pad - wmH;
+
+    ctx.save();
+    ctx.globalAlpha = wm.opacity;
+    ctx.drawImage(watermarkImage, wx, wy, wmW, wmH);
+    ctx.restore();
+  }
 
   // 4. Outdoor Stats HUD (always shown in stats mode, or when explicitly enabled)
   if (state.subApp === 'stats' || state.stats.enabled) {
