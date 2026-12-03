@@ -319,41 +319,53 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   </div>
                 )}
 
-                <div className="pill-row">
-                  <button
-                    className={`pill-btn ${state.map.mode === 'city' ? 'active' : ''}`}
-                    onClick={() => onSwitchMapMode('city')}
-                  >
-                    城市路网
-                  </button>
-                  <button
-                    className={`pill-btn ${state.map.mode === 'terrain' ? 'active' : ''}`}
-                    onClick={() => onSwitchMapMode('terrain')}
-                  >
-                    自然等高线
-                  </button>
-                  <button
-                    className={`pill-btn ${state.map.pitch > 5 || state.map.terrain3D ? 'active' : ''}`}
-                    onClick={onToggleMap3D}
-                  >
-                    3D视角
-                  </button>
-                  <button
-                    className="pill-btn icon-only"
-                    title="定位点快速居中"
-                    onClick={onRecenterPin}
-                  >
-                    <LocateFixed size={15} />
-                  </button>
-                  <button
-                    className="pill-btn icon-only"
-                    title="切换深浅字色"
-                    onClick={() =>
-                      onUpdateHud({ textColor: state.hud.textColor === 'light' ? 'dark' : 'light' })
-                    }
-                  >
-                    {state.hud.textColor === 'light' ? <Sun size={15} /> : <Moon size={15} />}
-                  </button>
+                <div className="setting-row">
+                  <div className="seg-switch">
+                    <button
+                      className={`seg-opt ${state.map.mode === 'city' ? 'active' : ''}`}
+                      onClick={() => onSwitchMapMode('city')}
+                    >
+                      城市路网
+                    </button>
+                    <button
+                      className={`seg-opt ${state.map.mode === 'terrain' ? 'active' : ''}`}
+                      onClick={() => onSwitchMapMode('terrain')}
+                    >
+                      自然等高线
+                    </button>
+                  </div>
+
+                  <label className="check-toggle">
+                    <input
+                      type="checkbox"
+                      checked={state.map.pitch > 5}
+                      onChange={onToggleMap3D}
+                    />
+                    <span>3D</span>
+                  </label>
+
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <button
+                      className="pill-btn icon-only"
+                      style={{ height: 28, flex: '0 0 30px' }}
+                      title="定位点快速居中"
+                      onClick={onRecenterPin}
+                    >
+                      <LocateFixed size={14} />
+                    </button>
+                    <button
+                      className="pill-btn icon-only"
+                      style={{ height: 28, flex: '0 0 30px' }}
+                      title="切换深浅字色"
+                      onClick={() =>
+                        onUpdateHud({
+                          textColor: state.hud.textColor === 'light' ? 'dark' : 'light',
+                        })
+                      }
+                    >
+                      {state.hud.textColor === 'light' ? <Sun size={14} /> : <Moon size={14} />}
+                    </button>
+                  </div>
                 </div>
 
                 {(state.map.pitch > 5 || state.map.terrain3D) && (
@@ -372,22 +384,25 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   </div>
                 )}
 
-                <div className="pill-row">
-                  {(
-                    [
-                      ['zh', '中文地名'],
-                      ['bilingual', '中英双语'],
-                      ['en', 'EN'],
-                    ] as const
-                  ).map(([lang, label]) => (
-                    <button
-                      key={lang}
-                      className={`pill-btn ${state.map.labelLang === lang ? 'active' : ''}`}
-                      onClick={() => onChangeLabelLang(lang)}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                <div className="setting-row">
+                  <span className="setting-label">地名标注</span>
+                  <div className="seg-switch">
+                    {(
+                      [
+                        ['zh', '中文'],
+                        ['bilingual', '双语'],
+                        ['en', 'EN'],
+                      ] as const
+                    ).map(([lang, label]) => (
+                      <button
+                        key={lang}
+                        className={`seg-opt ${state.map.labelLang === lang ? 'active' : ''}`}
+                        onClick={() => onChangeLabelLang(lang)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="slider-row">
@@ -692,86 +707,117 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               </div>
             )}
 
-            {/* SHEET: KML TRACK & ANIMATION */}
-            {activeSheet === 'kml-track' && (
-              <div className="simple-card">
-                <div className="pill-row">
-                  <button
-                    className="pill-btn active"
-                    onClick={() => kmlInputRef.current?.click()}
-                  >
-                    <Route size={13} style={{ marginRight: 4 }} />
-                    导入 KML
-                  </button>
-                  <button className="pill-btn" onClick={onLoadDemoKml}>
-                    <Sparkles size={13} style={{ marginRight: 4 }} />
-                    示例轨迹
-                  </button>
-                  {state.kml.loaded && (
+            {/* SHEET: KML TRACK & ANIMATION — clean 3-row hierarchy */}
+            {activeSheet === 'kml-track' && (() => {
+              const hasGrow =
+                state.kml.cameraMode === 'grow' || state.kml.cameraMode === 'grow-orbit';
+              const hasOrbit =
+                state.kml.cameraMode === 'orbit' || state.kml.cameraMode === 'grow-orbit';
+
+              const toggleGrow = () => {
+                if (hasGrow && hasOrbit) onUpdateKml({ cameraMode: 'orbit' });
+                else if (hasGrow && !hasOrbit) onUpdateKml({ cameraMode: 'orbit' });
+                else onUpdateKml({ cameraMode: hasOrbit ? 'grow-orbit' : 'grow' });
+              };
+              const toggleOrbit = () => {
+                if (hasOrbit && hasGrow) onUpdateKml({ cameraMode: 'grow' });
+                else if (hasOrbit && !hasGrow) onUpdateKml({ cameraMode: 'grow' });
+                else onUpdateKml({ cameraMode: hasGrow ? 'grow-orbit' : 'orbit' });
+              };
+
+              return (
+                <div className="simple-card">
+                  {/* Row 1: File & Style */}
+                  <div className="setting-row">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <button
+                        className="btn-compact"
+                        style={{
+                          height: 30,
+                          borderColor: 'var(--accent)',
+                          color: 'var(--accent)',
+                        }}
+                        onClick={() => kmlInputRef.current?.click()}
+                      >
+                        <Route size={13} />
+                        导入 KML
+                      </button>
+                      <button className="link-subtle" onClick={onLoadDemoKml}>
+                        <Sparkles size={12} style={{ verticalAlign: '-2px', marginRight: 2 }} />
+                        示例
+                      </button>
+                    </div>
+
+                    <div className="seg-switch">
+                      <button
+                        className={`seg-opt ${state.kml.colorMode === 'solid' ? 'active' : ''}`}
+                        onClick={() => onUpdateKml({ colorMode: 'solid', solidColor: '#FFFFFF' })}
+                      >
+                        纯白
+                      </button>
+                      <button
+                        className={`seg-opt ${state.kml.colorMode === 'elevation' ? 'active' : ''}`}
+                        onClick={() => onUpdateKml({ colorMode: 'elevation' })}
+                      >
+                        海拔色
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="divider-line" />
+
+                  {/* Row 2: Checkboxes for Annotation + Animation Behavior */}
+                  <div className="setting-row">
+                    <label className="check-toggle">
+                      <input
+                        type="checkbox"
+                        checked={state.kml.showPeakLabels}
+                        onChange={() =>
+                          onUpdateKml({ showPeakLabels: !state.kml.showPeakLabels })
+                        }
+                      />
+                      <span>海拔标注</span>
+                    </label>
+
+                    <label className="check-toggle">
+                      <input type="checkbox" checked={hasGrow} onChange={toggleGrow} />
+                      <span>轨迹生长</span>
+                    </label>
+
+                    <label className="check-toggle">
+                      <input type="checkbox" checked={hasOrbit} onChange={toggleOrbit} />
+                      <span>3D 旋转</span>
+                    </label>
+                  </div>
+
+                  <div className="divider-line" />
+
+                  {/* Row 3: Play + Duration unified row */}
+                  <div className="setting-row">
                     <button
-                      className={`pill-btn ${state.kml.isPlaying ? 'active' : ''}`}
+                      className={`play-cta ${state.kml.isPlaying ? 'playing' : ''}`}
+                      disabled={!state.kml.loaded}
                       onClick={() => onUpdateKml({ isPlaying: !state.kml.isPlaying })}
                     >
                       {state.kml.isPlaying ? <Pause size={13} /> : <Play size={13} />}
-                      <span style={{ marginLeft: 4 }}>
-                        {state.kml.isPlaying ? '暂停' : '播放'}
-                      </span>
+                      {state.kml.isPlaying ? '暂停' : '播放预览'}
                     </button>
-                  )}
-                </div>
 
-                <div className="pill-row">
-                  <button
-                    className={`pill-btn ${state.kml.colorMode === 'solid' ? 'active' : ''}`}
-                    onClick={() => onUpdateKml({ colorMode: 'solid', solidColor: '#FFFFFF' })}
-                  >
-                    纯白轨迹
-                  </button>
-                  <button
-                    className={`pill-btn ${state.kml.colorMode === 'elevation' ? 'active' : ''}`}
-                    onClick={() => onUpdateKml({ colorMode: 'elevation' })}
-                  >
-                    海拔渐变
-                  </button>
-                  <button
-                    className={`pill-btn ${state.kml.showPeakLabels ? 'active' : ''}`}
-                    onClick={() => onUpdateKml({ showPeakLabels: !state.kml.showPeakLabels })}
-                  >
-                    海拔标注
-                  </button>
+                    <div className="seg-switch">
+                      {([3, 5, 8, 12] as const).map((sec) => (
+                        <button
+                          key={sec}
+                          className={`seg-opt ${state.kml.durationSec === sec ? 'active' : ''}`}
+                          onClick={() => onUpdateKml({ durationSec: sec })}
+                        >
+                          {sec}s
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-
-                <div className="pill-row">
-                  {(
-                    [
-                      ['grow', '轨迹生长'],
-                      ['orbit', '3D 环绕'],
-                      ['grow-orbit', '生长+环绕'],
-                    ] as const
-                  ).map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      className={`pill-btn ${state.kml.cameraMode === mode ? 'active' : ''}`}
-                      onClick={() => onUpdateKml({ cameraMode: mode })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="pill-row">
-                  {([3, 5, 8, 12] as const).map((sec) => (
-                    <button
-                      key={sec}
-                      className={`pill-btn ${state.kml.durationSec === sec ? 'active' : ''}`}
-                      onClick={() => onUpdateKml({ durationSec: sec })}
-                    >
-                      {sec}秒
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* SHEET: KML VIEW & POSITION */}
             {activeSheet === 'kml-view' && (
