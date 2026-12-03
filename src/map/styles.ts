@@ -188,8 +188,8 @@ export function buildTransparentMapStyle(
       minzoom: 12.5,
       layout: { visibility: vis(toggles.roads) },
       paint: {
-        'fill-color': isLight ? 'rgba(255, 255, 255, 0.26)' : 'rgba(17, 22, 29, 0.24)',
-        'fill-outline-color': isLight ? 'rgba(255, 255, 255, 0.62)' : 'rgba(17, 22, 29, 0.55)',
+        'fill-color': isLight ? 'rgba(255, 255, 255, 0.40)' : 'rgba(17, 22, 29, 0.40)',
+        'fill-outline-color': isLight ? 'rgba(255, 255, 255, 0.70)' : 'rgba(17, 22, 29, 0.70)',
         'fill-opacity': roadsOpacity,
       },
     },
