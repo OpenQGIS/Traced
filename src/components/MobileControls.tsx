@@ -829,53 +829,65 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
                   <div className="divider-line" />
 
-                  {/* Row 2: Checkboxes for Annotation, Glass Curtain, Ground Line & Animation */}
-                  <div className="setting-row" style={{ flexWrap: 'wrap', gap: '8px 12px' }}>
-                    <label className="check-toggle">
-                      <input
-                        type="checkbox"
-                        checked={state.kml.showCurtain}
-                        onChange={() =>
-                          onUpdateKml({ showCurtain: !state.kml.showCurtain })
-                        }
-                      />
-                      <span>玻璃垂帘</span>
-                    </label>
+                  {/* Row 2A: Visual Layer Toggles (static appearance) */}
+                  <div className="setting-row">
+                    <span className="setting-label">显示</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <label className="check-toggle">
+                        <input
+                          type="checkbox"
+                          checked={state.kml.showCurtain}
+                          onChange={() =>
+                            onUpdateKml({ showCurtain: !state.kml.showCurtain })
+                          }
+                        />
+                        <span>玻璃垂帘</span>
+                      </label>
 
-                    <label className="check-toggle">
-                      <input
-                        type="checkbox"
-                        checked={state.kml.showGroundLine}
-                        onChange={() =>
-                          onUpdateKml({ showGroundLine: !state.kml.showGroundLine })
-                        }
-                      />
-                      <span>投影线</span>
-                    </label>
+                      <label className="check-toggle">
+                        <input
+                          type="checkbox"
+                          checked={state.kml.showGroundLine}
+                          onChange={() =>
+                            onUpdateKml({ showGroundLine: !state.kml.showGroundLine })
+                          }
+                        />
+                        <span>投影线</span>
+                      </label>
 
-                    <label className="check-toggle">
-                      <input
-                        type="checkbox"
-                        checked={state.kml.showPeakLabels}
-                        onChange={() =>
-                          onUpdateKml({ showPeakLabels: !state.kml.showPeakLabels })
-                        }
-                      />
-                      <span>海拔标注</span>
-                    </label>
-
-                    <label className="check-toggle">
-                      <input type="checkbox" checked={hasGrow} onChange={toggleGrow} />
-                      <span>轨迹生长</span>
-                    </label>
-
-                    <label className="check-toggle">
-                      <input type="checkbox" checked={hasOrbit} onChange={toggleOrbit} />
-                      <span>3D 旋转</span>
-                    </label>
+                      <label className="check-toggle">
+                        <input
+                          type="checkbox"
+                          checked={state.kml.showPeakLabels}
+                          onChange={() =>
+                            onUpdateKml({ showPeakLabels: !state.kml.showPeakLabels })
+                          }
+                        />
+                        <span>海拔标注</span>
+                      </label>
+                    </div>
                   </div>
 
                   <div className="divider-line" />
+
+                  {/* Row 2B: Animation Mode (distinct pill toggles grouped with playback) */}
+                  <div className="setting-row">
+                    <span className="setting-label">动画</span>
+                    <div className="seg-switch">
+                      <button
+                        className={`seg-opt ${hasGrow ? 'active' : ''}`}
+                        onClick={toggleGrow}
+                      >
+                        轨迹生长
+                      </button>
+                      <button
+                        className={`seg-opt ${hasOrbit ? 'active' : ''}`}
+                        onClick={toggleOrbit}
+                      >
+                        3D 旋转
+                      </button>
+                    </div>
+                  </div>
 
                   {/* Row 3: Play + Duration unified row */}
                   <div className="setting-row">
