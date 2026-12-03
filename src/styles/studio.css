@@ -529,6 +529,7 @@ body,
   inset: 0;
   pointer-events: none;
   z-index: 20;
+  container-type: inline-size;
 }
 
 .carto-hud.light {
@@ -548,35 +549,35 @@ body,
 .hud-title {
   font-family: var(--font-serif);
   font-variant-numeric: lining-nums;
-  font-size: clamp(20px, 6vw, 34px);
+  font-size: clamp(18px, 7.2cqw, 48px);
   font-weight: 600;
-  line-height: 1.05;
+  line-height: 1.08;
   letter-spacing: 0.04em;
   margin: 0;
 }
 
 .hud-subtitle {
-  margin-top: 4px;
-  font-size: clamp(9px, 2.2vw, 11px);
+  margin-top: 3px;
+  font-size: clamp(8.5px, 2.5cqw, 14px);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   opacity: 0.84;
 }
 
 .hud-coords {
-  margin-top: 3px;
+  margin-top: 2px;
   font-family: var(--font-mono);
-  font-size: clamp(8.5px, 2vw, 10px);
+  font-size: clamp(8px, 2cqw, 11px);
   letter-spacing: 0.04em;
   opacity: 0.68;
   font-variant-numeric: tabular-nums;
 }
 
 .hud-caption {
-  margin-top: 6px;
+  margin-top: 5px;
   font-family: var(--font-serif);
   font-style: italic;
-  font-size: clamp(10px, 2.6vw, 13px);
+  font-size: clamp(9.5px, 2.7cqw, 15px);
   opacity: 0.86;
 }
 

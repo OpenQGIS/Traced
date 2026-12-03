@@ -167,43 +167,50 @@ export function renderCompositeFrame(
     const isLeft = pos.endsWith('left');
     const isRight = pos.endsWith('right');
 
+    const padX = Math.round(W * 0.055);
+    const padY = Math.round(H * 0.05);
+    const titlePx = Math.round(W * 0.072);
+    const subPx = Math.round(W * 0.025);
+    const coordPx = Math.round(W * 0.02);
+    const capPx = Math.round(W * 0.027);
+
     const lines: Array<{ text: string; font: string; color: string; lineH: number }> = [];
     if (state.hud.title) {
       lines.push({
         text: state.hud.title,
-        font: `600 ${Math.round(52 * scaleFactor)}px "Noto Serif SC", "Songti SC", Georgia, serif`,
+        font: `600 ${titlePx}px "Noto Serif SC", "Songti SC", Georgia, serif`,
         color: ink,
-        lineH: Math.round(60 * scaleFactor),
+        lineH: Math.round(titlePx * 1.12),
       });
     }
     if (state.hud.subtitle) {
       lines.push({
         text: state.hud.subtitle.toUpperCase(),
-        font: `500 ${Math.round(16 * scaleFactor)}px "Inter", "Noto Serif SC", sans-serif`,
+        font: `500 ${subPx}px "Inter", "Noto Serif SC", sans-serif`,
         color: inkMuted,
-        lineH: Math.round(24 * scaleFactor),
+        lineH: Math.round(subPx * 1.45),
       });
     }
     if (showMap && state.hud.coordText) {
       lines.push({
         text: state.hud.coordText,
-        font: `500 ${Math.round(13 * scaleFactor)}px "JetBrains Mono", monospace`,
+        font: `500 ${coordPx}px "JetBrains Mono", monospace`,
         color: inkSubtle,
-        lineH: Math.round(22 * scaleFactor),
+        lineH: Math.round(coordPx * 1.45),
       });
     }
     if (state.hud.caption) {
       lines.push({
         text: state.hud.caption,
-        font: `italic 500 ${Math.round(15 * scaleFactor)}px "Noto Serif SC", "Songti SC", Georgia, serif`,
+        font: `italic 500 ${capPx}px "Noto Serif SC", "Songti SC", Georgia, serif`,
         color: inkMuted,
-        lineH: Math.round(22 * scaleFactor),
+        lineH: Math.round(capPx * 1.4),
       });
     }
 
     const totalH = lines.reduce((sum, l) => sum + l.lineH, 0);
-    let cursorY = isTop ? pad : H - pad - totalH;
-    const anchorX = isLeft ? pad : isRight ? W - pad : W / 2;
+    let cursorY = isTop ? padY : H - padY - totalH;
+    const anchorX = isLeft ? padX : isRight ? W - padX : W / 2;
 
     ctx.textBaseline = 'top';
     ctx.textAlign = isLeft ? 'left' : isRight ? 'right' : 'center';

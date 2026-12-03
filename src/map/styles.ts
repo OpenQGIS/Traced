@@ -168,7 +168,7 @@ export function buildTransparentMapStyle(
         'symbol-placement': 'line',
         'text-field': ['concat', ['number-format', ['get', 'ele'], {}], 'm'],
         'text-font': ['Noto Sans Regular'],
-        'text-size': 9.5,
+        'text-size': 8,
         'text-max-angle': 25,
         visibility: vis(toggles.contours && toggles.labels),
       },
@@ -215,7 +215,7 @@ export function buildTransparentMapStyle(
       paint: {
         'line-color': ink,
         'line-opacity': 0.76 * roadsOpacity,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.7, 13, 1.1, 15, 1.8],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 0.82, 15, 1.3],
       },
     },
     // Tertiary / collector roads (medium tier for richer street grid hierarchy)
@@ -233,7 +233,7 @@ export function buildTransparentMapStyle(
       paint: {
         'line-color': ink,
         'line-opacity': 0.9 * roadsOpacity,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.9, 13, 1.55, 16, 2.6],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.7, 13, 1.15, 16, 1.85],
       },
     },
     // Major roads
@@ -251,7 +251,7 @@ export function buildTransparentMapStyle(
       paint: {
         'line-color': ink,
         'line-opacity': 1.0 * roadsOpacity,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.2, 13, 2.3, 16, 3.8],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 13, 1.65, 16, 2.5],
       },
     },
     // Railways (dashed)
@@ -280,14 +280,14 @@ export function buildTransparentMapStyle(
       layout: {
         'text-field': nameExpr,
         'text-font': ['Noto Sans Italic'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 10, 10, 14, 13],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 10, 8, 14, 9.5],
         'text-letter-spacing': labelLang === 'en' ? 0.12 : 0.05,
         visibility: vis(toggles.labels && toggles.water),
       },
       paint: {
         'text-color': isLight ? 'rgba(220,240,255,0.88)' : 'rgba(20,65,115,0.85)',
         'text-halo-color': haloColor,
-        'text-halo-width': 1.2,
+        'text-halo-width': 1.0,
       },
     },
     {
@@ -303,14 +303,14 @@ export function buildTransparentMapStyle(
           ['concat', '▲ ', nameExpr],
         ],
         'text-font': ['Noto Sans Regular'],
-        'text-size': 10.5,
+        'text-size': 8.5,
         'text-offset': [0, 0.8],
         visibility: vis(toggles.labels && mode === 'terrain'),
       },
       paint: {
         'text-color': ink,
         'text-halo-color': haloColor,
-        'text-halo-width': 1.4,
+        'text-halo-width': 1.0,
       },
     },
     {
@@ -322,28 +322,28 @@ export function buildTransparentMapStyle(
       layout: {
         'text-field': nameExpr,
         'text-font': ['Noto Sans Regular'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 10, 10.5, 14, 13],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 10, 8.5, 14, 10],
         'text-transform': labelLang === 'en' ? 'uppercase' : 'none',
-        'text-letter-spacing': labelLang === 'en' ? 0.14 : 0.06,
+        'text-letter-spacing': labelLang === 'en' ? 0.12 : 0.05,
         visibility: vis(toggles.labels),
       },
       paint: {
         'text-color': ink,
-        'text-opacity': 0.9,
+        'text-opacity': 0.88,
         'text-halo-color': haloColor,
-        'text-halo-width': 1.4,
+        'text-halo-width': 1.0,
       },
     },
-    // Shooting location red pin
+    // Shooting location red pin (refined proportional size so mobile export never looks oversized)
     {
       id: 'traced-pin-halo',
       type: 'circle',
       source: 'traced-pin',
       layout: { visibility: vis(showPin) },
       paint: {
-        'circle-radius': 10,
+        'circle-radius': 7.5,
         'circle-color': 'rgba(232, 69, 60, 0.28)',
-        'circle-stroke-width': 1.2,
+        'circle-stroke-width': 1.0,
         'circle-stroke-color': 'rgba(232, 69, 60, 0.72)',
       },
     },
@@ -353,9 +353,9 @@ export function buildTransparentMapStyle(
       source: 'traced-pin',
       layout: { visibility: vis(showPin) },
       paint: {
-        'circle-radius': 4.5,
+        'circle-radius': 3.4,
         'circle-color': '#E8453C',
-        'circle-stroke-width': 1.8,
+        'circle-stroke-width': 1.3,
         'circle-stroke-color': '#FFFFFF',
       },
     },
