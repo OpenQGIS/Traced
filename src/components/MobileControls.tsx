@@ -48,6 +48,7 @@ import type {
 import { searchPlace, type GeocodeResult } from '../map/geoUtils';
 
 export type ControlSheet =
+  | 'media'
   | 'map'
   | 'boundary'
   | 'text'
@@ -74,6 +75,7 @@ const SECTOR_CORNER_OPTIONS: Array<[SectorCorner, string]> = [
 ];
 
 const SHEET_TITLES: Record<ControlSheet, string> = {
+  media: '导入素材',
   map: '地图样式与定位',
   boundary: '地图框边界',
   text: '文字与 Logo 水印',
@@ -237,6 +239,72 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           </div>
 
           <div className="sheet-body">
+            {/* SHEET: MEDIA IMPORT (PHOTO / TRACK / OCR SCREENSHOT) */}
+            {activeSheet === 'media' && (
+              <div className="simple-card">
+                <div className="pill-row">
+                  <button
+                    className="pill-btn active"
+                    onClick={() => photoInputRef.current?.click()}
+                  >
+                    <ImagePlus size={14} />
+                    {state.photo.isDemo ? '导入背景照片' : '更换背景照片'}
+                  </button>
+
+                  {state.subApp === 'kml' && (
+                    <>
+                      <button
+                        className="pill-btn"
+                        onClick={() => kmlInputRef.current?.click()}
+                      >
+                        <Route size={14} />
+                        导入轨迹
+                      </button>
+                      <button
+                        className="pill-btn"
+                        style={{ flex: '0 0 auto', padding: '0 10px' }}
+                        onClick={onLoadDemoKml}
+                      >
+                        <Sparkles size={13} />
+                        示例
+                      </button>
+                    </>
+                  )}
+
+                  {state.subApp === 'stats' && (
+                    <button
+                      className="pill-btn"
+                      disabled={ocrStatus.running}
+                      onClick={() => ocrInputRef.current?.click()}
+                    >
+                      <ScanText size={14} />
+                      {ocrStatus.running ? '识别中...' : '识别运动截图'}
+                    </button>
+                  )}
+                </div>
+
+                {ocrStatus.running && (
+                  <div className="progress-bar-track">
+                    <div
+                      className="progress-bar-fill"
+                      style={{ width: `${Math.round(ocrStatus.progress * 100)}%` }}
+                    />
+                  </div>
+                )}
+
+                <div className="hint-text">
+                  {state.photo.isDemo
+                    ? '当前为示例背景图，点击上方按钮导入你的照片'
+                    : `当前照片：${state.photo.name}（${state.photo.width}×${state.photo.height}）`}
+                  {state.subApp === 'map' && state.photo.exifGps ? ' · 已自动读取 EXIF GPS' : ''}
+                  {state.subApp === 'kml' && state.kml.loaded
+                    ? ` · 轨迹：${state.kml.fileName || '已加载'}（${state.kml.stats.distanceKm.toFixed(1)} km）`
+                    : ''}
+                  {state.subApp === 'stats' ? ' · 支持两步路 / 行者截图，或直接 Ctrl+V 粘贴' : ''}
+                </div>
+              </div>
+            )}
+
             {/* SHEET: CROP */}
             {activeSheet === 'crop' && (
               <div className="simple-card">
@@ -1063,11 +1131,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       {/* ==================== NATIVE MOBILE BOTTOM ICON BAR ==================== */}
       <nav className="icon-dock-bar" aria-label="功能模块栏">
         <button
-          className="dock-icon-btn"
-          onClick={() => photoInputRef.current?.click()}
+          className={`dock-icon-btn ${activeSheet === 'media' ? 'active' : ''}`}
+          onClick={() => toggleSheet('media')}
         >
           <ImagePlus size={18} />
-          <span>{state.photo.isDemo ? '照片' : '换图'}</span>
+          <span>素材</span>
         </button>
 
         {state.subApp === 'map' && (
@@ -1138,13 +1206,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
         {state.subApp === 'stats' && (
           <>
-            <button
-              className="dock-icon-btn"
-              onClick={() => ocrInputRef.current?.click()}
-            >
-              <ScanText size={18} />
-              <span>{ocrStatus.running ? '识别中' : '识别'}</span>
-            </button>
             <button
               className={`dock-icon-btn ${activeSheet === 'stats-style' ? 'active' : ''}`}
               onClick={() => toggleSheet('stats-style')}
