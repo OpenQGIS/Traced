@@ -343,9 +343,10 @@ function drawOutdoorStatsHud(
         mctx.save();
         mctx.translate(mw / 2, mh / 2);
         mctx.scale(mw / 2, mh / 2);
-        const maskGrad = mctx.createRadialGradient(0, 0, 0.35, 0, 0, 1);
+        const maskGrad = mctx.createRadialGradient(0, 0, 0, 0, 0, 1);
         maskGrad.addColorStop(0, 'rgba(0,0,0,1)');
-        maskGrad.addColorStop(0.68, 'rgba(0,0,0,0.55)');
+        maskGrad.addColorStop(0.48, 'rgba(0,0,0,0.72)');
+        maskGrad.addColorStop(0.78, 'rgba(0,0,0,0.18)');
         maskGrad.addColorStop(1, 'rgba(0,0,0,0)');
         mctx.fillStyle = maskGrad;
         mctx.beginPath();
