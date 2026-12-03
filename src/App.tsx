@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type maplibregl from 'maplibre-gl';
-import { Download, Video } from 'lucide-react';
+import { Download, Undo2, Video } from 'lucide-react';
 import {
   formatCoordText,
   parseSubAppFromHash,
@@ -178,6 +178,58 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
   };
 }
 
+interface UndoSnapshot {
+  blend: BlendState;
+  hud: CartoHudState;
+  stats: OutdoorStatsState;
+  cropAspect: PhotoState['cropAspect'];
+  cropOffsetX: number;
+  cropOffsetY: number;
+  mapMode: MapMode;
+  labelLang: MapLabelLang;
+  pitch: number;
+  terrain3D: boolean;
+  kmlTransform: Pick<
+    KmlState,
+    'yawDeg' | 'tiltDeg' | 'scale' | 'offsetX' | 'offsetY' | 'elevationScale' | 'colorMode' | 'showPeakLabels'
+  >;
+}
+
+function extractUndoSnapshot(s: StudioState): UndoSnapshot {
+  return {
+    blend: {
+      ...s.blend,
+      circle: { ...s.blend.circle },
+      polygon: s.blend.polygon.map((p) => ({ ...p })),
+    },
+    hud: {
+      ...s.hud,
+      watermark: { ...s.hud.watermark },
+    },
+    stats: {
+      ...s.stats,
+      visibleFields: { ...s.stats.visibleFields },
+    },
+    cropAspect: s.photo.cropAspect,
+    cropOffsetX: s.photo.cropOffsetX,
+    cropOffsetY: s.photo.cropOffsetY,
+    mapMode: s.map.mode,
+    labelLang: s.map.labelLang,
+    pitch: s.map.pitch,
+    terrain3D: s.map.terrain3D,
+    kmlTransform: {
+      yawDeg: s.kml.yawDeg,
+      tiltDeg: s.kml.tiltDeg,
+      scale: s.kml.scale,
+      offsetX: s.kml.offsetX,
+      offsetY: s.kml.offsetY,
+      elevationScale: s.kml.elevationScale,
+      colorMode: s.kml.colorMode,
+      showPeakLabels: s.kml.showPeakLabels,
+    },
+  };
+}
+
 export function App() {
   const [state, setState] = useState<StudioState>(() => {
     const sub = parseSubAppFromHash(window.location.hash);
@@ -206,6 +258,14 @@ export function App() {
   const kmlPure3DRef = useRef<KmlPure3DHandle | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
+  // Leading-edge coalesced Undo stack (groups continuous drags/sliders into 1 clean step)
+  const [undoStack, setUndoStack] = useState<UndoSnapshot[]>([]);
+  const lastSettledRef = useRef<UndoSnapshot>(extractUndoSnapshot(state));
+  const lastSnapKeyRef = useRef<string>(JSON.stringify(lastSettledRef.current));
+  const inBurstRef = useRef<boolean>(false);
+  const isUndoingRef = useRef<boolean>(false);
+  const burstTimerRef = useRef<number | null>(null);
+
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -218,6 +278,109 @@ export function App() {
     },
     []
   );
+
+  // Track editable state changes for Undo (leading-edge capture + 500ms burst settle)
+  useEffect(() => {
+    const snap = extractUndoSnapshot(state);
+    const key = JSON.stringify(snap);
+    if (key === lastSnapKeyRef.current) return;
+
+    if (isUndoingRef.current) {
+      isUndoingRef.current = false;
+      lastSettledRef.current = snap;
+      lastSnapKeyRef.current = key;
+      inBurstRef.current = false;
+      return;
+    }
+
+    if (!inBurstRef.current) {
+      const prevSnap = lastSettledRef.current;
+      setUndoStack((stack) => [...stack.slice(-24), prevSnap]);
+      inBurstRef.current = true;
+    }
+
+    lastSnapKeyRef.current = key;
+    if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
+    burstTimerRef.current = window.setTimeout(() => {
+      lastSettledRef.current = snap;
+      inBurstRef.current = false;
+      burstTimerRef.current = null;
+    }, 500);
+  }, [
+    state.blend,
+    state.hud,
+    state.stats,
+    state.photo.cropAspect,
+    state.photo.cropOffsetX,
+    state.photo.cropOffsetY,
+    state.map.mode,
+    state.map.labelLang,
+    state.map.pitch,
+    state.map.terrain3D,
+    state.kml.yawDeg,
+    state.kml.tiltDeg,
+    state.kml.scale,
+    state.kml.offsetX,
+    state.kml.offsetY,
+    state.kml.elevationScale,
+    state.kml.colorMode,
+    state.kml.showPeakLabels,
+  ]);
+
+  const handleUndo = useCallback(() => {
+    setUndoStack((stack) => {
+      if (stack.length === 0) return stack;
+      const target = stack[stack.length - 1];
+      if (burstTimerRef.current) {
+        window.clearTimeout(burstTimerRef.current);
+        burstTimerRef.current = null;
+      }
+      isUndoingRef.current = true;
+      inBurstRef.current = false;
+      lastSettledRef.current = target;
+
+      setState((prev) => ({
+        ...prev,
+        blend: target.blend,
+        hud: target.hud,
+        stats: target.stats,
+        photo: {
+          ...prev.photo,
+          cropAspect: target.cropAspect,
+          cropOffsetX: target.cropOffsetX,
+          cropOffsetY: target.cropOffsetY,
+        },
+        map: {
+          ...prev.map,
+          mode: target.mapMode,
+          labelLang: target.labelLang,
+          pitch: target.pitch,
+          terrain3D: target.terrain3D,
+        },
+        kml: {
+          ...prev.kml,
+          ...target.kmlTransform,
+        },
+      }));
+      issueCameraCommand({ type: 'jump', pitch: target.pitch });
+      showToast('已撤回上一步');
+      return stack.slice(0, -1);
+    });
+  }, [issueCameraCommand, showToast]);
+
+  // Support Ctrl+Z / Cmd+Z keyboard shortcut on desktop
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        e.preventDefault();
+        handleUndo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleUndo]);
 
   const applySubAppTransition = useCallback(
     (nextSub: SubAppMode) => {
@@ -783,6 +946,15 @@ export function App() {
         </nav>
 
         <div className="export-group">
+          <button
+            className="save-btn secondary"
+            disabled={undoStack.length === 0}
+            onClick={handleUndo}
+            title="撤回上一步 (Ctrl+Z)"
+            style={{ padding: '0 9px' }}
+          >
+            <Undo2 size={14} />
+          </button>
           {state.subApp === 'kml' ? (
             <>
               <button
