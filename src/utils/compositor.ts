@@ -137,7 +137,7 @@ export function renderCompositeFrame(
     if (state.hud.title) {
       lines.push({
         text: state.hud.title,
-        font: `600 ${Math.round(52 * scaleFactor)}px "Cormorant Garamond", "Noto Serif SC", Georgia, serif`,
+        font: `600 ${Math.round(52 * scaleFactor)}px "Noto Serif SC", "Songti SC", Georgia, serif`,
         color: ink,
         lineH: Math.round(60 * scaleFactor),
       });
@@ -161,7 +161,7 @@ export function renderCompositeFrame(
     if (state.hud.caption) {
       lines.push({
         text: state.hud.caption,
-        font: `italic 500 ${Math.round(15 * scaleFactor)}px "Cormorant Garamond", "Noto Serif SC", serif`,
+        font: `italic 500 ${Math.round(15 * scaleFactor)}px "Noto Serif SC", "Songti SC", Georgia, serif`,
         color: inkMuted,
         lineH: Math.round(22 * scaleFactor),
       });

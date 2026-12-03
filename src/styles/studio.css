@@ -13,7 +13,7 @@
   --accent: #e5a44d;
   --accent-dim: rgba(229, 164, 77, 0.16);
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  --font-serif: 'Cormorant Garamond', 'Noto Serif SC', Georgia, serif;
+  --font-serif: 'Noto Serif SC', 'Songti SC', 'STSong', Georgia, serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -510,6 +510,7 @@ body,
 
 .hud-title {
   font-family: var(--font-serif);
+  font-variant-numeric: lining-nums;
   font-size: clamp(20px, 6vw, 34px);
   font-weight: 600;
   line-height: 1.05;
