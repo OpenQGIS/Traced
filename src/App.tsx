@@ -906,7 +906,7 @@ export function App() {
             ...prev.map,
             mode,
             center: nextCenter,
-            pinCoord: nextCenter,
+            pinCoord: useDemoToya || useDemoMelb ? nextCenter : prev.map.pinCoord,
             layers:
               mode === 'city'
                 ? { roads: true, water: true, parks: true, contours: false, railway: false, labels: true }
