@@ -30,7 +30,20 @@ export function parseTrackFileText(text: string, fileName: string): ParsedKmlRes
   }
 
   const rawCoords: number[][] = [];
+  const rawTimes: string[] = [];
   const waypoints: KmlWaypoint[] = [];
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const collectTimes = (props: any) => {
+    const times = props?.coordinateProperties?.times ?? props?.coordTimes;
+    if (!Array.isArray(times)) return;
+    for (const t of times) {
+      if (typeof t === 'string') rawTimes.push(t);
+      else if (Array.isArray(t)) {
+        for (const sub of t) if (typeof sub === 'string') rawTimes.push(sub);
+      }
+    }
+  };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const visit = (feature: any) => {
@@ -47,10 +60,12 @@ export function parseTrackFileText(text: string, fileName: string): ParsedKmlRes
     }
     if (geom.type === 'LineString' && Array.isArray(geom.coordinates)) {
       rawCoords.push(...geom.coordinates);
+      collectTimes(feature.properties);
     } else if (geom.type === 'MultiLineString' && Array.isArray(geom.coordinates)) {
       for (const line of geom.coordinates) {
         if (Array.isArray(line)) rawCoords.push(...line);
       }
+      collectTimes(feature.properties);
     } else if (geom.type === 'Polygon' && Array.isArray(geom.coordinates?.[0])) {
       rawCoords.push(...geom.coordinates[0]);
     } else if (geom.type === 'Point' && Array.isArray(geom.coordinates)) {
@@ -121,6 +136,30 @@ export function parseTrackFileText(text: string, fileName: string): ParsedKmlRes
     points.push({ lng, lat, ele, dist: totalDist });
   }
 
+  // Compute optional duration / avgSpeed / date from GPX or KML timestamps if present
+  let duration: string | undefined;
+  let avgSpeedKmh: string | undefined;
+  let date: string | undefined;
+  if (rawTimes.length >= 2) {
+    const t0 = Date.parse(rawTimes[0]);
+    const t1 = Date.parse(rawTimes[rawTimes.length - 1]);
+    if (Number.isFinite(t0)) {
+      const d = new Date(t0);
+      date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+    }
+    if (Number.isFinite(t0) && Number.isFinite(t1) && t1 > t0) {
+      const totalSec = Math.round((t1 - t0) / 1000);
+      const hh = Math.floor(totalSec / 3600);
+      const mm = Math.floor((totalSec % 3600) / 60);
+      const ss = totalSec % 60;
+      duration = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+      if (totalSec > 30 && totalDist > 50) {
+        const kmh = (totalDist / 1000) / (totalSec / 3600);
+        if (kmh > 0.2 && kmh < 150) avgSpeedKmh = kmh.toFixed(1);
+      }
+    }
+  }
+
   return {
     points,
     waypoints,
@@ -131,6 +170,9 @@ export function parseTrackFileText(text: string, fileName: string): ParsedKmlRes
       elevLossM: Math.round(elevLoss),
       maxEleM: Math.round(maxEle),
       minEleM: Math.round(minEle),
+      duration,
+      avgSpeedKmh,
+      date,
     },
   };
 }

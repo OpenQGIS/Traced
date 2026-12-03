@@ -153,6 +153,11 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
       density: prefs.statsDensity ?? 'simple',
       position: 'bottom',
       dynamicWithTrack: true,
+      showTrack2D: false,
+      track2DColorMode: 'solid',
+      track2DScale: 0.92,
+      track2DOffsetX: 0,
+      track2DOffsetY: 0,
       distanceKm: prefs.distanceKm ?? '12.68',
       elevGainM: prefs.elevGainM ?? '865',
       elevLossM: '842',
@@ -173,8 +178,15 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
         elevGain: true,
         elevLoss: false,
         avgSpeed: true,
+        maxSpeed: false,
+        avgPace: prefs.statsDensity === 'detailed',
         duration: true,
-        maxEle: false,
+        maxEle: prefs.statsDensity === 'detailed',
+        calories: prefs.statsDensity === 'detailed',
+        steps: false,
+        activityType: prefs.statsDensity === 'detailed',
+        date: prefs.statsDensity === 'detailed',
+        weather: prefs.statsDensity === 'detailed',
       },
     },
     hud: {
@@ -667,11 +679,17 @@ export function App() {
         },
         stats: {
           ...prev.stats,
+          showTrack2D: true,
+          track2DOffsetX: 0,
+          track2DOffsetY: 0,
           distanceKm: String(parsed.stats.distanceKm),
           elevGainM: String(parsed.stats.elevGainM),
           elevLossM: String(parsed.stats.elevLossM),
           maxEleM: String(parsed.stats.maxEleM),
           minEleM: String(parsed.stats.minEleM),
+          duration: parsed.stats.duration ?? prev.stats.duration,
+          avgSpeedKmh: parsed.stats.avgSpeedKmh ?? prev.stats.avgSpeedKmh,
+          date: parsed.stats.date ?? prev.stats.date,
         },
       }));
 
@@ -1158,6 +1176,12 @@ export function App() {
             setState((prev) => ({
               ...prev,
               kml: { ...prev.kml, scale },
+            }))
+          }
+          onStatsTrack2DMove={(track2DOffsetX, track2DOffsetY) =>
+            setState((prev) => ({
+              ...prev,
+              stats: { ...prev.stats, track2DOffsetX, track2DOffsetY },
             }))
           }
           onTapTitle={() => handleSelectSheet('text')}

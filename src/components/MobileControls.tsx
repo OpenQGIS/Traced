@@ -13,7 +13,6 @@ import {
   Sparkles,
   Play,
   Pause,
-  ScanText,
   Sliders,
   Compass,
   Sun,
@@ -251,7 +250,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                     {state.photo.isDemo ? '导入背景照片' : '更换背景照片'}
                   </button>
 
-                  {state.subApp === 'kml' && (
+                  {(state.subApp === 'kml' || state.subApp === 'stats') && (
                     <>
                       <button
                         className="pill-btn"
@@ -270,17 +269,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                       </button>
                     </>
                   )}
-
-                  {state.subApp === 'stats' && (
-                    <button
-                      className="pill-btn"
-                      disabled={ocrStatus.running}
-                      onClick={() => ocrInputRef.current?.click()}
-                    >
-                      <ScanText size={14} />
-                      识别运动截图
-                    </button>
-                  )}
                 </div>
 
                 <div className="hint-text">
@@ -288,10 +276,12 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                     ? '当前为示例背景图，点击上方按钮导入你的照片'
                     : `当前照片：${state.photo.name}（${state.photo.width}×${state.photo.height}）`}
                   {state.subApp === 'map' && state.photo.exifGps ? ' · 已自动读取 EXIF GPS' : ''}
-                  {state.subApp === 'kml' && state.kml.loaded
+                  {(state.subApp === 'kml' || state.subApp === 'stats') && state.kml.loaded
                     ? ` · 轨迹：${state.kml.fileName || '已加载'}（${state.kml.stats.distanceKm.toFixed(1)} km）`
                     : ''}
-                  {state.subApp === 'stats' ? ' · 支持两步路 / 行者截图，或直接 Ctrl+V 粘贴' : ''}
+                  {state.subApp === 'stats' && !state.kml.loaded
+                    ? ' · 导入 KML/GPX 可自动填充里程/爬升并叠加 2D 轨迹'
+                    : ''}
                 </div>
               </div>
             )}
@@ -977,136 +967,244 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                 </div>
 
                 <div className="setting-row">
-                  <span className="setting-label">信息主题</span>
+                  <label className="check-toggle">
+                    <input
+                      type="checkbox"
+                      checked={state.stats.enabled}
+                      onChange={(e) => onUpdateStats({ enabled: e.target.checked })}
+                    />
+                    <span>显示数据</span>
+                  </label>
+
                   <div className="seg-switch">
                     <button
                       className={`seg-opt ${state.stats.density === 'simple' ? 'active' : ''}`}
-                      onClick={() => onUpdateStats({ density: 'simple', enabled: true })}
+                      onClick={() =>
+                        onUpdateStats({
+                          density: 'simple',
+                          enabled: true,
+                          visibleFields: {
+                            ...state.stats.visibleFields,
+                            distance: true,
+                            elevGain: true,
+                            avgSpeed: true,
+                            duration: true,
+                            avgPace: false,
+                            maxSpeed: false,
+                            calories: false,
+                            maxEle: false,
+                            elevLoss: false,
+                            steps: false,
+                            activityType: false,
+                            date: false,
+                            weather: false,
+                          },
+                        })
+                      }
                     >
                       简易
                     </button>
                     <button
                       className={`seg-opt ${state.stats.density === 'detailed' ? 'active' : ''}`}
-                      onClick={() => onUpdateStats({ density: 'detailed', enabled: true })}
+                      onClick={() =>
+                        onUpdateStats({
+                          density: 'detailed',
+                          enabled: true,
+                          visibleFields: {
+                            ...state.stats.visibleFields,
+                            distance: true,
+                            elevGain: true,
+                            avgSpeed: true,
+                            duration: true,
+                            avgPace: Boolean(state.stats.avgPace),
+                            maxSpeed: Boolean(state.stats.maxSpeedKmh),
+                            calories: Boolean(state.stats.calories),
+                            maxEle: Boolean(state.stats.maxEleM),
+                            activityType: Boolean(state.stats.activityType),
+                            date: Boolean(state.stats.date),
+                            weather: Boolean(state.stats.weather),
+                          },
+                        })
+                      }
                     >
                       详细
                     </button>
                   </div>
                 </div>
-              </div>
-            )}
 
-            {/* SHEET: STATS DATA */}
-            {activeSheet === 'stats-data' && (
-              <div className="simple-card">
-                <div className="grid-4-compact">
-                  <label className="mini-field">
-                    <span>里程 km</span>
-                    <input
-                      className="input"
-                      value={state.stats.distanceKm}
-                      onChange={(e) => onUpdateStats({ distanceKm: e.target.value })}
-                    />
-                  </label>
-                  <label className="mini-field">
-                    <span>爬升 m</span>
-                    <input
-                      className="input"
-                      value={state.stats.elevGainM}
-                      onChange={(e) => onUpdateStats({ elevGainM: e.target.value })}
-                    />
-                  </label>
-                  <label className="mini-field">
-                    <span>均速 km/h</span>
-                    <input
-                      className="input"
-                      value={state.stats.avgSpeedKmh}
-                      onChange={(e) => onUpdateStats({ avgSpeedKmh: e.target.value })}
-                    />
-                  </label>
-                  <label className="mini-field">
-                    <span>用时</span>
-                    <input
-                      className="input"
-                      value={state.stats.duration}
-                      onChange={(e) => onUpdateStats({ duration: e.target.value })}
-                    />
-                  </label>
-                </div>
-
-                {state.stats.density === 'detailed' && (
+                {state.kml.loaded && (
                   <>
-                    <div className="grid-4-compact">
-                      <label className="mini-field">
-                        <span>配速</span>
+                    <div className="setting-row">
+                      <label className="check-toggle">
                         <input
-                          className="input"
-                          placeholder="34'23&quot;"
-                          value={state.stats.avgPace}
-                          onChange={(e) => onUpdateStats({ avgPace: e.target.value })}
+                          type="checkbox"
+                          checked={state.stats.showTrack2D}
+                          onChange={(e) => onUpdateStats({ showTrack2D: e.target.checked })}
                         />
+                        <span>2D 轨迹</span>
                       </label>
-                      <label className="mini-field">
-                        <span>极速 km/h</span>
-                        <input
-                          className="input"
-                          placeholder="38.6"
-                          value={state.stats.maxSpeedKmh}
-                          onChange={(e) => onUpdateStats({ maxSpeedKmh: e.target.value })}
-                        />
-                      </label>
-                      <label className="mini-field">
-                        <span>热量 kcal</span>
-                        <input
-                          className="input"
-                          placeholder="876"
-                          value={state.stats.calories}
-                          onChange={(e) => onUpdateStats({ calories: e.target.value })}
-                        />
-                      </label>
-                      <label className="mini-field">
-                        <span>最高海拔 m</span>
-                        <input
-                          className="input"
-                          placeholder="1420"
-                          value={state.stats.maxEleM}
-                          onChange={(e) => onUpdateStats({ maxEleM: e.target.value })}
-                        />
-                      </label>
+
+                      {state.stats.showTrack2D && (
+                        <div className="seg-switch">
+                          <button
+                            className={`seg-opt ${state.stats.track2DColorMode === 'solid' ? 'active' : ''}`}
+                            onClick={() => onUpdateStats({ track2DColorMode: 'solid' })}
+                          >
+                            纯白
+                          </button>
+                          <button
+                            className={`seg-opt ${state.stats.track2DColorMode === 'elevation' ? 'active' : ''}`}
+                            onClick={() => onUpdateStats({ track2DColorMode: 'elevation' })}
+                          >
+                            渐变
+                          </button>
+                        </div>
+                      )}
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr 1fr', gap: 6 }}>
-                      <label className="mini-field">
-                        <span>运动类型</span>
+
+                    {state.stats.showTrack2D && (
+                      <div className="slider-row">
+                        <span>轨迹大小</span>
                         <input
-                          className="input"
-                          placeholder="徒步 / 骑行"
-                          value={state.stats.activityType}
-                          onChange={(e) => onUpdateStats({ activityType: e.target.value })}
+                          type="range"
+                          className="range-input"
+                          min={0.45}
+                          max={1.5}
+                          step={0.05}
+                          value={state.stats.track2DScale}
+                          onChange={(e) =>
+                            onUpdateStats({ track2DScale: parseFloat(e.target.value) })
+                          }
                         />
-                      </label>
-                      <label className="mini-field">
-                        <span>日期</span>
-                        <input
-                          className="input"
-                          placeholder="2026.08.08"
-                          value={state.stats.date}
-                          onChange={(e) => onUpdateStats({ date: e.target.value })}
-                        />
-                      </label>
-                      <label className="mini-field">
-                        <span>天气</span>
-                        <input
-                          className="input"
-                          placeholder="30°C 60%"
-                          value={state.stats.weather}
-                          onChange={(e) => onUpdateStats({ weather: e.target.value })}
-                        />
-                      </label>
-                    </div>
+                        <span className="val-mono">{state.stats.track2DScale.toFixed(2)}x</span>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
             )}
+
+            {/* SHEET: STATS DATA (with per-field click-label toggle!) */}
+            {activeSheet === 'stats-data' && (() => {
+              const vf = state.stats.visibleFields;
+              const toggleField = (key: keyof typeof vf) =>
+                onUpdateStats({
+                  visibleFields: { ...vf, [key]: !vf[key] },
+                });
+              const renderField = (
+                key: keyof typeof vf,
+                label: string,
+                value: string,
+                onChangeVal: (v: string) => void,
+                placeholder?: string
+              ) => {
+                const active = vf[key];
+                return (
+                  <div className={`mini-field ${active ? '' : 'is-off'}`}>
+                    <button
+                      type="button"
+                      className={`field-toggle-lbl ${active ? 'active' : ''}`}
+                      onClick={() => toggleField(key)}
+                      title={active ? '点击在海报中隐藏该项（保留数值）' : '点击在海报中显示该项'}
+                    >
+                      <span className="field-toggle-dot" />
+                      <span>{label}</span>
+                    </button>
+                    <input
+                      className="input"
+                      placeholder={placeholder}
+                      value={value}
+                      onChange={(e) => {
+                        onChangeVal(e.target.value);
+                        if (!active && e.target.value.trim()) {
+                          onUpdateStats({
+                            visibleFields: { ...vf, [key]: true },
+                          });
+                        }
+                      }}
+                    />
+                  </div>
+                );
+              };
+
+              return (
+                <div className="simple-card">
+                  <div className="grid-4-compact">
+                    {renderField('distance', '里程 km', state.stats.distanceKm, (v) =>
+                      onUpdateStats({ distanceKm: v })
+                    )}
+                    {renderField('elevGain', '爬升 m', state.stats.elevGainM, (v) =>
+                      onUpdateStats({ elevGainM: v })
+                    )}
+                    {renderField('avgSpeed', '均速 km/h', state.stats.avgSpeedKmh, (v) =>
+                      onUpdateStats({ avgSpeedKmh: v })
+                    )}
+                    {renderField('duration', '用时', state.stats.duration, (v) =>
+                      onUpdateStats({ duration: v })
+                    )}
+                  </div>
+
+                  {state.stats.density === 'detailed' && (
+                    <>
+                      <div className="grid-4-compact">
+                        {renderField(
+                          'avgPace',
+                          '配速',
+                          state.stats.avgPace,
+                          (v) => onUpdateStats({ avgPace: v }),
+                          "34'23\""
+                        )}
+                        {renderField(
+                          'maxSpeed',
+                          '极速 km/h',
+                          state.stats.maxSpeedKmh,
+                          (v) => onUpdateStats({ maxSpeedKmh: v }),
+                          '38.6'
+                        )}
+                        {renderField(
+                          'calories',
+                          '热量 kcal',
+                          state.stats.calories,
+                          (v) => onUpdateStats({ calories: v }),
+                          '876'
+                        )}
+                        {renderField(
+                          'maxEle',
+                          '最高海拔 m',
+                          state.stats.maxEleM,
+                          (v) => onUpdateStats({ maxEleM: v }),
+                          '1420'
+                        )}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr 1fr', gap: 6 }}>
+                        {renderField(
+                          'activityType',
+                          '运动类型',
+                          state.stats.activityType,
+                          (v) => onUpdateStats({ activityType: v }),
+                          '徒步 / 骑行'
+                        )}
+                        {renderField(
+                          'date',
+                          '日期',
+                          state.stats.date,
+                          (v) => onUpdateStats({ date: v }),
+                          '2026.08.08'
+                        )}
+                        {renderField(
+                          'weather',
+                          '天气',
+                          state.stats.weather,
+                          (v) => onUpdateStats({ weather: v }),
+                          '30°C 60%'
+                        )}
+                      </div>
+                    </>
+                  )}
+                  <div className="hint-text">点击指标名称可单独激活或关闭（数值会自动保留）</div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

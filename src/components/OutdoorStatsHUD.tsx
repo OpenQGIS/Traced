@@ -28,40 +28,46 @@ export function buildStatEntries(
     return (n * factor).toFixed(decimals);
   };
 
+  const vf = stats.visibleFields;
   const items: StatDisplayItem[] = [];
-  if (stats.distanceKm) {
+  if (vf.distance && stats.distanceKm) {
     items.push({ label: '距离', value: scaleNum(stats.distanceKm, 2), unit: 'km' });
   }
-  if (stats.elevGainM) {
+  if (vf.elevGain && stats.elevGainM) {
     items.push({ label: '累计爬升', value: `↑${scaleNum(stats.elevGainM, 0)}`, unit: 'm' });
   }
-  if (stats.avgSpeedKmh) {
+  if (vf.avgSpeed && stats.avgSpeedKmh) {
     items.push({ label: '均速', value: stats.avgSpeedKmh, unit: 'km/h' });
   }
-  if (stats.duration) {
+  if (vf.duration && stats.duration) {
     items.push({ label: '耗时', value: stats.duration, unit: '' });
   }
-
-  if (stats.density === 'detailed') {
-    if (stats.avgPace) {
-      items.push({ label: '配速', value: stats.avgPace, unit: '' });
-    } else if (stats.maxSpeedKmh) {
-      items.push({ label: '极速', value: stats.maxSpeedKmh, unit: 'km/h' });
-    }
-    if (stats.calories) {
-      items.push({ label: '热量', value: stats.calories, unit: 'kcal' });
-    }
-    if (stats.maxEleM) {
-      items.push({ label: '最高海拔', value: stats.maxEleM, unit: 'm' });
-    } else if (stats.steps) {
-      items.push({ label: '步数', value: stats.steps, unit: '' });
-    }
-    if (stats.elevLossM && items.length < 8) {
-      items.push({ label: '累计下降', value: `↓${stats.elevLossM}`, unit: 'm' });
-    }
+  if (vf.avgPace && stats.avgPace) {
+    items.push({ label: '配速', value: stats.avgPace, unit: '' });
+  }
+  if (vf.maxSpeed && stats.maxSpeedKmh) {
+    items.push({ label: '极速', value: stats.maxSpeedKmh, unit: 'km/h' });
+  }
+  if (vf.calories && stats.calories) {
+    items.push({ label: '热量', value: stats.calories, unit: 'kcal' });
+  }
+  if (vf.maxEle && stats.maxEleM) {
+    items.push({ label: '最高海拔', value: stats.maxEleM, unit: 'm' });
+  }
+  if (vf.elevLoss && stats.elevLossM) {
+    items.push({ label: '累计下降', value: `↓${stats.elevLossM}`, unit: 'm' });
+  }
+  if (vf.steps && stats.steps) {
+    items.push({ label: '步数', value: stats.steps, unit: '' });
   }
 
-  const metaLine = [stats.activityType, stats.date, stats.weather].filter(Boolean).join('  ·  ');
+  const metaLine = [
+    vf.activityType ? stats.activityType : '',
+    vf.date ? stats.date : '',
+    vf.weather ? stats.weather : '',
+  ]
+    .filter(Boolean)
+    .join('  ·  ');
   return { metaLine, items };
 }
 
@@ -72,12 +78,12 @@ export const OutdoorStatsHUD: React.FC<OutdoorStatsHUDProps> = ({
   textColor,
   onTapStats,
 }) => {
-  if (subApp !== 'stats' && !stats.enabled) return null;
+  if (!stats.enabled) return null;
 
   const { metaLine, items } = buildStatEntries(subApp, stats, kml);
-  if (items.length === 0) return null;
+  if (items.length === 0 && !metaLine) return null;
 
-  const isDetailed = stats.density === 'detailed';
+  const isDetailed = items.length > 4;
 
   return (
     <div
@@ -95,24 +101,26 @@ export const OutdoorStatsHUD: React.FC<OutdoorStatsHUDProps> = ({
     >
       {stats.template === 'film-strip' && (
         <div className="stats-film-wrap">
-          {isDetailed && metaLine && <div className="stats-meta-line">{metaLine}</div>}
-          <div className="stats-film-strip">
-            {items.map((e, i) => (
-              <React.Fragment key={e.label}>
-                <span>
-                  {e.value}
-                  {e.unit ? ` ${e.unit.toUpperCase()}` : ''}
-                </span>
-                {i < items.length - 1 && <span style={{ opacity: 0.4 }}>·</span>}
-              </React.Fragment>
-            ))}
-          </div>
+          {metaLine && <div className="stats-meta-line">{metaLine}</div>}
+          {items.length > 0 && (
+            <div className="stats-film-strip">
+              {items.map((e, i) => (
+                <React.Fragment key={e.label}>
+                  <span>
+                    {e.value}
+                    {e.unit ? ` ${e.unit.toUpperCase()}` : ''}
+                  </span>
+                  {i < items.length - 1 && <span style={{ opacity: 0.4 }}>·</span>}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {stats.template === 'editorial-grid' && (
         <div className="stats-editorial-wrap">
-          {isDetailed && metaLine && <div className="stats-meta-line">{metaLine}</div>}
+          {metaLine && <div className="stats-meta-line">{metaLine}</div>}
           <div className={`stats-editorial-grid ${isDetailed ? 'is-detailed' : ''}`}>
             {items.map((e) => (
               <div key={e.label} className="stats-editorial-cell">
@@ -129,7 +137,7 @@ export const OutdoorStatsHUD: React.FC<OutdoorStatsHUDProps> = ({
 
       {stats.template === 'glass-hud' && (
         <div className={`stats-glass-pill ${isDetailed ? 'is-detailed' : ''}`}>
-          {isDetailed && metaLine && <div className="stats-meta-line">{metaLine}</div>}
+          {metaLine && <div className="stats-meta-line">{metaLine}</div>}
           <div className={`stats-glass-grid ${isDetailed ? 'is-detailed' : ''}`}>
             {items.map((e) => (
               <div key={e.label} className="stats-editorial-cell" style={{ alignItems: 'center' }}>

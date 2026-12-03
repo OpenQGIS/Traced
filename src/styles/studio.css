@@ -1260,6 +1260,44 @@ body,
   display: flex;
   flex-direction: column;
   gap: 3px;
+  transition: opacity 0.14s;
+}
+
+.mini-field.is-off .input {
+  opacity: 0.36;
+}
+
+.field-toggle-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: color 0.14s;
+}
+
+.field-toggle-lbl.active {
+  color: var(--text-primary);
+}
+
+.field-toggle-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid var(--text-muted);
+  flex-shrink: 0;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.field-toggle-lbl.active .field-toggle-dot {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .mini-field span {

@@ -10,6 +10,7 @@ import { PolygonMaskEditor } from './PolygonMaskEditor';
 import { KmlPure3DStage, type KmlPure3DHandle } from './KmlPure3DStage';
 import { CartoHUD } from './CartoHUD';
 import { OutdoorStatsHUD } from './OutdoorStatsHUD';
+import { StatsTrack2D } from './StatsTrack2D';
 import type { KmlState } from '../types/studio';
 
 const HIDDEN_KML_FOR_MAP: KmlState = {
@@ -67,6 +68,7 @@ interface PhotoStageProps {
   onKmlOrbit: (yawDeg: number, tiltDeg: number) => void;
   onKmlMove: (offsetX: number, offsetY: number) => void;
   onKmlScale: (scale: number) => void;
+  onStatsTrack2DMove?: (offsetX: number, offsetY: number) => void;
   onTapTitle?: () => void;
   onTapMap?: () => void;
   onTapStats?: () => void;
@@ -87,6 +89,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
   onKmlOrbit,
   onKmlMove,
   onKmlScale,
+  onStatsTrack2DMove,
   onTapTitle,
   onTapMap,
   onTapStats,
@@ -245,6 +248,26 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           onTapTitle={onTapTitle}
           onTapWatermark={onTapTitle}
         />
+
+        {/* 4B. Minimalist 2D Planar Trajectory Overlay for #/stats */}
+        {state.subApp === 'stats' &&
+          state.kml.loaded &&
+          state.stats.showTrack2D &&
+          stageSize.width > 10 &&
+          stageSize.height > 10 && (
+            <StatsTrack2D
+              points={state.kml.points}
+              width={stageSize.width}
+              height={stageSize.height}
+              colorMode={state.stats.track2DColorMode}
+              textColor={state.hud.textColor}
+              scale={state.stats.track2DScale}
+              offsetX={state.stats.track2DOffsetX}
+              offsetY={state.stats.track2DOffsetY}
+              onMoveOffset={(ox, oy) => onStatsTrack2DMove?.(ox, oy)}
+              onTapTrack={onTapStats}
+            />
+          )}
 
         {/* 5. Outdoor Stats HUD (tap directly to edit!) */}
         <OutdoorStatsHUD

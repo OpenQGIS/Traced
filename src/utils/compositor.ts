@@ -1,6 +1,7 @@
 import type { StudioState } from '../types/studio';
 import type { ProjectedCallout } from '../components/KmlPure3DStage';
 import { buildStatEntries } from '../components/OutdoorStatsHUD';
+import { drawStatsTrack2D } from '../components/StatsTrack2D';
 import { renderBlendMaskCanvas } from './polygonMask';
 import { computeCoverSourceRect, getTargetAspect } from './cropMath';
 
@@ -202,8 +203,19 @@ export function renderCompositeFrame(
     ctx.restore();
   }
 
-  // 4. Outdoor Stats HUD (always shown in stats mode, or when explicitly enabled)
-  if (state.subApp === 'stats' || state.stats.enabled) {
+  // 3C. Minimalist 2D Planar Trajectory Overlay for #/stats
+  if (state.subApp === 'stats' && state.kml.loaded && state.stats.showTrack2D) {
+    drawStatsTrack2D(ctx, state.kml.points, W, H, {
+      colorMode: state.stats.track2DColorMode,
+      textColor: state.hud.textColor,
+      scale: state.stats.track2DScale,
+      offsetX: state.stats.track2DOffsetX,
+      offsetY: state.stats.track2DOffsetY,
+    });
+  }
+
+  // 4. Outdoor Stats HUD (respects master toggle state.stats.enabled)
+  if (state.stats.enabled) {
     drawOutdoorStatsHud(ctx, state, W, H, scaleFactor);
   }
 }
@@ -223,7 +235,8 @@ function drawOutdoorStatsHud(
   const ink = isLight ? '#FFFFFF' : '#11161D';
   const inkMuted = isLight ? 'rgba(255,255,255,0.78)' : 'rgba(17,22,29,0.72)';
   const pad = Math.round(44 * s);
-  const isDetailed = stats.density === 'detailed';
+  const isDetailed = entries.length > 4;
+  const hasMeta = Boolean(metaLine);
 
   const applyTextShadow = () => {
     ctx.shadowColor = isLight ? 'rgba(0, 0, 0, 0.72)' : 'rgba(255, 255, 255, 0.65)';
@@ -240,7 +253,6 @@ function drawOutdoorStatsHud(
   ctx.save();
 
   if (stats.template === 'film-strip') {
-    const hasMeta = isDetailed && Boolean(metaLine);
     const boxW = W - pad * 2;
     const boxH = Math.round((hasMeta ? 64 : 42) * s);
     const boxX = pad;
@@ -282,7 +294,6 @@ function drawOutdoorStatsHud(
   } else if (stats.template === 'editorial-grid') {
     const cols = isDetailed ? Math.min(4, Math.ceil(entries.length / 2)) : entries.length;
     const rows = Math.ceil(entries.length / cols);
-    const hasMeta = isDetailed && Boolean(metaLine);
     const metaH = hasMeta ? Math.round(24 * s) : 0;
     const colW = Math.min(Math.round(150 * s), (W - pad * 2 - Math.round(28 * s)) / cols);
     const rowH = Math.round(52 * s);
@@ -329,7 +340,7 @@ function drawOutdoorStatsHud(
   } else {
     const cols = isDetailed ? Math.min(4, Math.ceil(entries.length / 2)) : entries.length;
     const rows = Math.ceil(entries.length / cols);
-    const metaH = isDetailed && metaLine ? Math.round(24 * s) : 0;
+    const metaH = hasMeta ? Math.round(24 * s) : 0;
     const rowH = Math.round(52 * s);
     const pillH = Math.round(20 * s) + metaH + rows * rowH;
     const itemW = Math.round(126 * s);
@@ -346,7 +357,7 @@ function drawOutdoorStatsHud(
     ctx.fill();
     ctx.stroke();
 
-    if (isDetailed && metaLine) {
+    if (hasMeta) {
       ctx.textAlign = 'center';
       ctx.fillStyle = inkMuted;
       ctx.font = `500 ${Math.round(11 * s)}px "JetBrains Mono", "PingFang SC", sans-serif`;

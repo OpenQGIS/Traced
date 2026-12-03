@@ -117,6 +117,9 @@ export interface KmlStats {
   elevLossM: number;
   maxEleM: number;
   minEleM: number;
+  duration?: string;
+  avgSpeedKmh?: string;
+  date?: string;
 }
 
 export interface KmlState {
@@ -153,8 +156,15 @@ export interface OutdoorStatsFields {
   elevGain: boolean;
   elevLoss: boolean;
   avgSpeed: boolean;
+  maxSpeed: boolean;
+  avgPace: boolean;
   duration: boolean;
   maxEle: boolean;
+  calories: boolean;
+  steps: boolean;
+  activityType: boolean;
+  date: boolean;
+  weather: boolean;
 }
 
 export interface OutdoorStatsState {
@@ -163,6 +173,11 @@ export interface OutdoorStatsState {
   density: StatsDensity;
   position: StatsPosition;
   dynamicWithTrack: boolean;
+  showTrack2D: boolean;
+  track2DColorMode: KmlColorMode;
+  track2DScale: number;
+  track2DOffsetX: number;
+  track2DOffsetY: number;
   distanceKm: string;
   elevGainM: string;
   elevLossM: string;
