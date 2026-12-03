@@ -983,13 +983,13 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                       className={`seg-opt ${state.stats.density === 'simple' ? 'active' : ''}`}
                       onClick={() => onUpdateStats({ density: 'simple', enabled: true })}
                     >
-                      简易（4项）
+                      简易
                     </button>
                     <button
                       className={`seg-opt ${state.stats.density === 'detailed' ? 'active' : ''}`}
                       onClick={() => onUpdateStats({ density: 'detailed', enabled: true })}
                     >
-                      详细（全指标）
+                      详细
                     </button>
                   </div>
                 </div>
