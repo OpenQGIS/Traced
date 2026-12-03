@@ -278,19 +278,10 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                       onClick={() => ocrInputRef.current?.click()}
                     >
                       <ScanText size={14} />
-                      {ocrStatus.running ? '识别中...' : '识别运动截图'}
+                      识别运动截图
                     </button>
                   )}
                 </div>
-
-                {ocrStatus.running && (
-                  <div className="progress-bar-track">
-                    <div
-                      className="progress-bar-fill"
-                      style={{ width: `${Math.round(ocrStatus.progress * 100)}%` }}
-                    />
-                  </div>
-                )}
 
                 <div className="hint-text">
                   {state.photo.isDemo
@@ -958,14 +949,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
             {/* SHEET: STATS STYLE */}
             {activeSheet === 'stats-style' && (
               <div className="simple-card">
-                {ocrStatus.running && (
-                  <div className="progress-bar-track">
-                    <div
-                      className="progress-bar-fill"
-                      style={{ width: `${Math.round(ocrStatus.progress * 100)}%` }}
-                    />
-                  </div>
-                )}
                 <div className="pill-row">
                   {(
                     [
@@ -1237,6 +1220,29 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
           </>
         )}
       </nav>
+
+      {/* Blocking progress overlay during OCR recognition so user cannot tap controls mid-scan */}
+      {ocrStatus.running && (
+        <div
+          className="dock-busy-overlay"
+          role="status"
+          aria-live="polite"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="dock-busy-card">
+            <div className="dock-busy-header">
+              <span>{ocrStatus.message || '正在识别运动截图...'}</span>
+              <span className="dock-busy-pct">{Math.round(ocrStatus.progress * 100)}%</span>
+            </div>
+            <div className="progress-bar-track" style={{ height: 5 }}>
+              <div
+                className="progress-bar-fill"
+                style={{ width: `${Math.max(6, Math.round(ocrStatus.progress * 100))}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };
