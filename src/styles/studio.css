@@ -385,7 +385,7 @@ body,
   cursor: not-allowed;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 640px) {
   .mobile-topbar {
     padding: 0 8px;
     gap: 5px;

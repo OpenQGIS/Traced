@@ -396,8 +396,23 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
         }
       }
 
-      // Position camera in spherical orbit around center
-      const dist = 4.2 / Math.max(0.35, cur.scale);
+      // Position camera in spherical orbit around center, auto-fitting both horizontal
+      // and vertical FOV with ~10% safe margin on all sides (even on portrait photos & during orbit)
+      const w = Math.max(2, Math.round(width));
+      const h = Math.max(2, Math.round(height));
+      const aspect = w / h;
+      const centerY = 0.28;
+      let maxR = 1.05;
+      for (const v of pts) {
+        const r = Math.hypot(v.x, v.z, v.y - centerY);
+        if (r > maxR) maxR = r;
+      }
+      const tanV = Math.tan((camera.fov * Math.PI) / 360);
+      const minTan = Math.min(tanV, tanV * aspect);
+      const safeFill = 0.82; // ~9-10% safe margin on left/right/top/bottom
+      const fitDist = maxR / (minTan * safeFill) + maxR * 0.35;
+      const dist = fitDist / Math.max(0.35, cur.scale);
+
       const yawRad = (yawDeg * Math.PI) / 180;
       const tiltRad = (Math.max(8, Math.min(82, cur.tiltDeg)) * Math.PI) / 180;
 
@@ -405,12 +420,10 @@ export const KmlPure3DStage = forwardRef<KmlPure3DHandle, KmlPure3DStageProps>(
       const camY = dist * Math.sin(tiltRad);
       const camZ = dist * Math.cos(tiltRad) * Math.cos(yawRad);
 
-      const w = Math.max(2, Math.round(width));
-      const h = Math.max(2, Math.round(height));
       camera.setViewOffset(w, h, -cur.offsetX * w, cur.offsetY * h, w, h);
 
-      camera.position.set(camX, camY + 0.28, camZ);
-      camera.lookAt(0, 0.28, 0);
+      camera.position.set(camX, camY + centerY, camZ);
+      camera.lookAt(0, centerY, 0);
       camera.updateMatrixWorld();
 
       renderer.render(scene, camera);
