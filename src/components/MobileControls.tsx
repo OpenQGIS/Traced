@@ -681,49 +681,45 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               </div>
             )}
 
-            {/* SHEET: TEXT & LOGO WATERMARK */}
+            {/* SHEET: TEXT & LOGO WATERMARK (unified across all 3 sub-apps) */}
             {activeSheet === 'text' && (
               <div className="simple-card">
-                {state.subApp !== 'kml' && (
-                  <>
-                    <div className="grid-2">
-                      <input
-                        className="input"
-                        placeholder="主标题"
-                        value={state.hud.title}
-                        onChange={(e) => onUpdateHud({ title: e.target.value })}
-                      />
-                      <input
-                        className="input"
-                        placeholder="副标题 / 地区"
-                        value={state.hud.subtitle}
-                        onChange={(e) => onUpdateHud({ subtitle: e.target.value })}
-                      />
-                    </div>
-                    <input
-                      className="input"
-                      placeholder="一句话记录（可留空）"
-                      value={state.hud.caption}
-                      onChange={(e) => onUpdateHud({ caption: e.target.value })}
-                    />
+                <div className="grid-2">
+                  <input
+                    className="input"
+                    placeholder="主标题"
+                    value={state.hud.title}
+                    onChange={(e) => onUpdateHud({ title: e.target.value })}
+                  />
+                  <input
+                    className="input"
+                    placeholder="副标题 / 地区"
+                    value={state.hud.subtitle}
+                    onChange={(e) => onUpdateHud({ subtitle: e.target.value })}
+                  />
+                </div>
+                <input
+                  className="input"
+                  placeholder="一句话记录（可留空）"
+                  value={state.hud.caption}
+                  onChange={(e) => onUpdateHud({ caption: e.target.value })}
+                />
 
-                    <div className="slider-row" style={{ gap: 6 }}>
-                      <span>文字位置</span>
-                      <div className="grid-3-tight" style={{ flex: 1 }}>
-                        {ANCHOR_OPTIONS.map(([pos, label]) => (
-                          <button
-                            key={pos}
-                            className={`pill-btn ${state.hud.titlePosition === pos ? 'active' : ''}`}
-                            style={{ height: 26, fontSize: 11 }}
-                            onClick={() => onUpdateHud({ titlePosition: pos, showTitle: true })}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                )}
+                <div className="slider-row" style={{ gap: 6 }}>
+                  <span>文字位置</span>
+                  <div className="grid-3-tight" style={{ flex: 1 }}>
+                    {ANCHOR_OPTIONS.map(([pos, label]) => (
+                      <button
+                        key={pos}
+                        className={`pill-btn ${state.hud.titlePosition === pos ? 'active' : ''}`}
+                        style={{ height: 26, fontSize: 11 }}
+                        onClick={() => onUpdateHud({ titlePosition: pos, showTitle: true })}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 <div className="inline-form">
                   <button className="btn-compact" onClick={() => logoInputRef.current?.click()}>

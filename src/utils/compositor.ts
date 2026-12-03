@@ -161,7 +161,7 @@ export function renderCompositeFrame(
   ctx.shadowColor = shadowColor;
   ctx.shadowBlur = 10 * scaleFactor;
 
-  if (!showPureKml && state.hud.showTitle) {
+  if (state.hud.showTitle) {
     const pos = state.hud.titlePosition;
     const isTop = pos.startsWith('top');
     const isLeft = pos.endsWith('left');
