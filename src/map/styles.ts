@@ -180,7 +180,7 @@ export function buildTransparentMapStyle(
         'text-halo-width': 1.2,
       },
     },
-    // Two-tier early urban building footprints (z11-12.5 -> z13 tiles; z12.5-14 -> z14 high-detail tiles)
+    // Two-tier early urban building footprints (opacity strictly 50% of roadsOpacity!)
     {
       id: 'traced-buildings-hi-fill',
       type: 'fill',
@@ -189,12 +189,12 @@ export function buildTransparentMapStyle(
       maxzoom: 14,
       layout: { visibility: vis(toggles.roads) },
       paint: {
-        'fill-color': isLight ? 'rgba(255, 255, 255, 0.40)' : 'rgba(17, 22, 29, 0.40)',
-        'fill-outline-color': isLight ? 'rgba(255, 255, 255, 0.70)' : 'rgba(17, 22, 29, 0.70)',
-        'fill-opacity': roadsOpacity,
+        'fill-color': ink,
+        'fill-outline-color': ink,
+        'fill-opacity': 0.5 * roadsOpacity,
       },
     },
-    // Native z14+ urban building footprints (seamless handoff from traced-buildings-hi at z14)
+    // Native z14+ urban building footprints (opacity strictly 50% of roadsOpacity!)
     {
       id: 'traced-buildings',
       type: 'fill',
@@ -203,9 +203,27 @@ export function buildTransparentMapStyle(
       minzoom: 14,
       layout: { visibility: vis(toggles.roads) },
       paint: {
-        'fill-color': isLight ? 'rgba(255, 255, 255, 0.40)' : 'rgba(17, 22, 29, 0.40)',
-        'fill-outline-color': isLight ? 'rgba(255, 255, 255, 0.70)' : 'rgba(17, 22, 29, 0.70)',
-        'fill-opacity': roadsOpacity,
+        'fill-color': ink,
+        'fill-outline-color': ink,
+        'fill-opacity': 0.5 * roadsOpacity,
+      },
+    },
+    // High-zoom fine urban street grid for z10-z12.5 (decoded from same z12/z13 PBF tiles)
+    {
+      id: 'traced-roads-hi-line',
+      type: 'line',
+      source: 'traced-roads-hi',
+      minzoom: 10,
+      maxzoom: 12.6,
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+        visibility: vis(toggles.roads),
+      },
+      paint: {
+        'line-color': ink,
+        'line-opacity': 0.62 * roadsOpacity,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.35, 12.5, 0.65],
       },
     },
     // Fine local roads, service lanes, park paths & tracks (all remaining non-rail roads)
@@ -392,6 +410,14 @@ export function buildTransparentMapStyle(
         type: 'geojson',
         // tolerance: 0 prevents MapLibre's default GeoJSON simplification from mangling building corners
         tolerance: 0,
+        data: {
+          type: 'FeatureCollection',
+          features: [],
+        },
+      },
+      'traced-roads-hi': {
+        type: 'geojson',
+        tolerance: 0.25,
         data: {
           type: 'FeatureCollection',
           features: [],

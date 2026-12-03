@@ -261,12 +261,13 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
       }
     };
 
+    setPaintSafe('traced-roads-hi-line', 'line-opacity', 0.62 * rOp);
     setPaintSafe('traced-roads-minor', 'line-opacity', 0.76 * rOp);
     setPaintSafe('traced-roads-tertiary', 'line-opacity', 0.9 * rOp);
     setPaintSafe('traced-roads-major', 'line-opacity', 1.0 * rOp);
     setPaintSafe('traced-railway', 'line-opacity', 0.82 * rOp);
-    setPaintSafe('traced-buildings', 'fill-opacity', rOp);
-    setPaintSafe('traced-buildings-hi-fill', 'fill-opacity', rOp);
+    setPaintSafe('traced-buildings', 'fill-opacity', 0.5 * rOp);
+    setPaintSafe('traced-buildings-hi-fill', 'fill-opacity', 0.5 * rOp);
 
     setPaintSafe('traced-contours-minor', 'line-opacity', 0.62 * cOp);
     setPaintSafe('traced-contours-major', 'line-opacity', 0.88 * cOp);
