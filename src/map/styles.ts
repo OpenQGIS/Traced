@@ -230,7 +230,7 @@ export function buildTransparentMapStyle(
       paint: {
         'line-color': ink,
         'line-opacity': 0.76 * roadsOpacity,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 0.82, 15, 1.3],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.35, 13, 0.55, 15, 0.85],
       },
     },
     // Tertiary / collector roads (medium tier for richer street grid hierarchy)
@@ -248,7 +248,7 @@ export function buildTransparentMapStyle(
       paint: {
         'line-color': ink,
         'line-opacity': 0.9 * roadsOpacity,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.7, 13, 1.15, 16, 1.85],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 0.8, 16, 1.2],
       },
     },
     // Major roads
@@ -266,7 +266,7 @@ export function buildTransparentMapStyle(
       paint: {
         'line-color': ink,
         'line-opacity': 1.0 * roadsOpacity,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 13, 1.65, 16, 2.5],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.7, 13, 1.15, 16, 1.65],
       },
     },
     // Railways (dashed)
@@ -390,6 +390,8 @@ export function buildTransparentMapStyle(
       'terrain-dem': getTerrainDemSourceSpec(),
       'traced-buildings-hi': {
         type: 'geojson',
+        // tolerance: 0 prevents MapLibre's default GeoJSON simplification from mangling building corners
+        tolerance: 0,
         data: {
           type: 'FeatureCollection',
           features: [],

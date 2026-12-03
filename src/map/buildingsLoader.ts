@@ -3,8 +3,8 @@ import { VectorTile } from '@mapbox/vector-tile';
 import { PbfReader } from 'pbf';
 
 const TILEJSON_URL = 'https://tiles.openfreemap.org/planet';
-const MAX_TILES_PER_VIEW = 25;
-const MAX_LRU_TILES = 64;
+const MAX_TILES_PER_VIEW = 36;
+const MAX_LRU_TILES = 72;
 
 let cachedTileTemplate: string | null = null;
 const tileFeatureCache = new Map<string, GeoJSON.Feature[]>();
