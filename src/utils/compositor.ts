@@ -444,7 +444,6 @@ function drawOutdoorStatsHud(
     const boxH = Math.round(20 * s) + metaH + rows * rowH;
     const boxX = (W - boxW) / 2;
     const boxY = H - pad - boxH;
-    const startX = (W - cols * colW) / 2;
     const topY = boxY + Math.round(10 * s) + metaH;
 
     drawSoftFeatheredMist(boxX, boxY, boxW, boxH);
@@ -461,7 +460,9 @@ function drawOutdoorStatsHud(
     entries.forEach((e, idx) => {
       const r = Math.floor(idx / cols);
       const c = idx % cols;
-      const x = startX + c * colW + colW * 0.5;
+      const itemsInRow = Math.min(cols, entries.length - r * cols);
+      const rowStartX = (W - itemsInRow * colW) / 2;
+      const x = rowStartX + c * colW + colW * 0.5;
       const y = topY + r * rowH + Math.round(38 * s);
       ctx.textAlign = 'center';
       ctx.fillStyle = inkMuted;
@@ -505,7 +506,9 @@ function drawOutdoorStatsHud(
     entries.forEach((e, idx) => {
       const r = Math.floor(idx / cols);
       const c = idx % cols;
-      const cx = px + Math.round(14 * s) + stepW * c + stepW / 2;
+      const itemsInRow = Math.min(cols, entries.length - r * cols);
+      const rowStartX = (W - itemsInRow * stepW) / 2;
+      const cx = rowStartX + stepW * c + stepW / 2;
       const ry = py + Math.round(12 * s) + metaH + r * rowH;
       ctx.textAlign = 'center';
       ctx.fillStyle = inkMuted;

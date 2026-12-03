@@ -762,13 +762,16 @@ body,
 }
 
 .stats-editorial-grid.is-detailed {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px 12px;
   width: 100%;
 }
 
 .stats-editorial-grid.is-detailed .stats-editorial-cell {
+  flex: 0 1 calc(25% - 10px);
+  min-width: 64px;
   align-items: center;
 }
 
@@ -792,9 +795,15 @@ body,
 }
 
 .stats-glass-grid.is-detailed {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px 12px;
+}
+
+.stats-glass-grid.is-detailed .stats-editorial-cell {
+  flex: 0 1 calc(25% - 10px);
+  min-width: 58px;
 }
 
 .stats-hud.dark .stats-glass-pill {
