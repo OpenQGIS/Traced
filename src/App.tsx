@@ -721,6 +721,18 @@ export function App() {
         const metrics = await recognize2BuluScreenshot(file, (progress, message) => {
           setOcrStatus({ running: true, progress, message });
         });
+        const extractedCore = [
+          metrics.distanceKm,
+          metrics.elevGainM,
+          metrics.avgSpeedKmh,
+          metrics.duration,
+          metrics.calories,
+          metrics.avgPace,
+        ].filter(Boolean).length;
+        if (extractedCore === 0) {
+          showToast('未识别到有效运动指标，请换清晰截图或在「数值」手动输入');
+          return;
+        }
         const extraCount = [
           metrics.avgPace,
           metrics.maxSpeedKmh,
@@ -752,8 +764,8 @@ export function App() {
         }));
         showToast(
           extraCount >= 2
-            ? '已提取完整运动数据（可在样式切换「详细」展示）'
-            : '运动数据已提取，可点「数值」微调'
+            ? `已识别 ${extractedCore} 项核心+详细数据（可在样式切「详细」）`
+            : `已识别 ${extractedCore} 项运动数据，可点「数值」微调`
         );
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'OCR 识别失败');

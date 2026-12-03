@@ -44,12 +44,12 @@ type MetricKey =
 
 const LABEL_MATCHERS: Array<{ key: MetricKey; pattern: RegExp }> = [
   { key: 'distanceKm', pattern: /总里程|总距离|轨迹里程|里程|距离|distance/i },
-  { key: 'avgPace', pattern: /平均配速|均配|配速|pace/i },
+  { key: 'avgPace', pattern: /平均配速|平均配束|均配|配速|pace/i },
   { key: 'duration', pattern: /运动耗时|运动时间|总耗时|总用时|耗时|用时|duration/i },
-  { key: 'calories', pattern: /热量消耗|热量|卡路里|千卡|kcal|calories/i },
+  { key: 'calories', pattern: /热量消耗|热量|卡路里|千卡|干卡|kcal|calories/i },
   { key: 'maxSpeedKmh', pattern: /最快速度|最高速度|极速|max\s*speed/i },
   { key: 'avgSpeedKmh', pattern: /全程均速|平均速度|移动均速|均速|avg\.?\s*speed/i },
-  { key: 'elevGainM', pattern: /累计爬升|总爬升|爬升|上升|elev\.?\s*gain/i },
+  { key: 'elevGainM', pattern: /累计爬升|累计疏升|总爬升|爬升|疏升|上升|elev\.?\s*gain/i },
   { key: 'elevLossM', pattern: /累计下降|总下降|下降|elev\.?\s*loss/i },
   { key: 'maxEleM', pattern: /最高海拔|最大海拔|max\s*elev/i },
   { key: 'minEleM', pattern: /最低海拔|最小海拔|min\s*elev/i },
@@ -102,13 +102,20 @@ function extractLabelKeysInOrder(line: string): MetricKey[] {
  * Combines 3-column row-to-row grid alignment + proximity regex fallback.
  */
 export function parse2BuluText(rawText: string): Parsed2BuluMetrics {
-  const cleaned = rawText
+  // Collapse Tesseract's inter-character spaces inside Chinese phrases (e.g. "运动 耗 时" -> "运动耗时")
+  const cjkTight = rawText
     .replace(/\r/g, '\n')
+    .replace(/([\u4e00-\u9fff])[ \t]+(?=[\u4e00-\u9fff])/g, '$1')
+    .replace(/([\u4e00-\u9fff])[ \t]+(?=[\u4e00-\u9fff])/g, '$1')
+    .replace(/[ \t]*([()（）/])[ \t]*/g, '$1');
+
+  const cleaned = cjkTight
     .replace(/：/g, ':')
     .replace(/（/g, '(')
     .replace(/）/g, ')')
     .replace(/千米\/小时|公里\/小时|千米\/时|公里\/时|km\/时/gi, 'km/h')
     .replace(/千米|公里/g, 'km')
+    .replace(/干卡/g, '千卡')
     .replace(/米/g, 'm');
 
   const result: Parsed2BuluMetrics = { rawText };
@@ -130,6 +137,32 @@ export function parse2BuluText(rawText: string): Parsed2BuluMetrics {
           const key = lblKeys[k];
           if (!result[key]) {
             result[key] = valTokens[k];
+          }
+        }
+      }
+    }
+  }
+
+  // PASS 1.5: Language-agnostic 3-column signature fallback for Xingzhe / Strava cards
+  // Pattern: "<distance>  <HH:MM:SS>  <avgSpeed>" where distance / hours ≈ avgSpeed
+  if (!result.distanceKm || !result.avgSpeedKmh) {
+    for (const line of lines) {
+      const m = line.match(
+        /(\d+(?:\.\d{1,2})?)\s+(\d{1,2}):(\d{2}):(\d{2})\s+(\d+(?:\.\d{1,2})?)/
+      );
+      if (m) {
+        const dist = parseFloat(m[1]);
+        const hours = parseInt(m[2], 10) + parseInt(m[3], 10) / 60 + parseInt(m[4], 10) / 3600;
+        const spd = parseFloat(m[5]);
+        if (hours > 0 && dist > 0 && spd > 0) {
+          const expectedSpd = dist / hours;
+          if (Math.abs(expectedSpd - spd) / Math.max(expectedSpd, spd) < 0.25) {
+            if (!result.distanceKm) result.distanceKm = m[1];
+            if (!result.duration) {
+              result.duration = `${m[2].padStart(2, '0')}:${m[3]}:${m[4]}`;
+            }
+            if (!result.avgSpeedKmh) result.avgSpeedKmh = m[5];
+            break;
           }
         }
       }

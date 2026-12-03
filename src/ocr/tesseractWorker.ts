@@ -44,17 +44,50 @@ async function preprocessScreenshot(file: File | Blob): Promise<HTMLCanvasElemen
         sampleCount++;
       }
     }
-    const isDarkTheme = sampleCount > 0 && lumSum / sampleCount < 118;
+    const isDarkTheme = sampleCount > 0 && lumSum / sampleCount < 125;
 
-    // Grayscale + strong contrast boost (+ invert if dark mode so muted gray labels read crisply)
-    const contrast = isDarkTheme ? 1.68 : 1.45;
-    for (let i = 0; i < data.length; i += 4) {
-      let gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      if (isDarkTheme) gray = 255 - gray;
-      gray = Math.max(0, Math.min(255, (gray - 128) * contrast + 128));
-      data[i] = gray;
-      data[i + 1] = gray;
-      data[i + 2] = gray;
+    // Normalize against card background and apply gamma curve so BOTH bright values
+    // AND muted gray labels become crisp dark text on pure white (never washed out!).
+    if (isDarkTheme) {
+      // Sample inverted background level (85th percentile of lower 60% is the dark card bg)
+      const hist = new Uint32Array(256);
+      for (let y = startRow; y < h; y += 2) {
+        for (let x = 0; x < w; x += 2) {
+          const idx = (y * w + x) * 4;
+          const lum = Math.round(0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]);
+          hist[255 - lum]++;
+        }
+      }
+      let total = 0;
+      for (let b = 0; b < 256; b++) total += hist[b];
+      let acc = 0;
+      let bgInv = 220;
+      for (let b = 0; b < 256; b++) {
+        acc += hist[b];
+        if (acc >= total * 0.8) {
+          bgInv = Math.max(165, b);
+          break;
+        }
+      }
+      for (let i = 0; i < data.length; i += 4) {
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        const inv = 255 - lum;
+        const norm = Math.max(0, Math.min(1, inv / bgInv));
+        const gray = Math.round(Math.pow(norm, 2.8) * 255);
+        data[i] = gray;
+        data[i + 1] = gray;
+        data[i + 2] = gray;
+      }
+    } else {
+      // Light mode: normalize against white background (~242) with gamma 1.9 so light-gray labels pop
+      for (let i = 0; i < data.length; i += 4) {
+        const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        const norm = Math.max(0, Math.min(1, lum / 242));
+        const gray = Math.round(Math.pow(norm, 1.9) * 255);
+        data[i] = gray;
+        data[i + 1] = gray;
+        data[i + 2] = gray;
+      }
     }
 
     ctx.putImageData(imgData, 0, 0);
