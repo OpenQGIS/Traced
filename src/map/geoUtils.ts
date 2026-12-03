@@ -84,7 +84,7 @@ export async function searchPlace(query: string): Promise<GeocodeResult[]> {
 export async function reverseGeocode(lng: number, lat: number): Promise<GeocodeResult | null> {
   // 1. Try BigDataCloud free client-side reverse geocode (CORS-friendly, fast CDN, Chinese locality support)
   try {
-    const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=zh`;
+    const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=zh-Hans`;
     const res = await fetch(bdcUrl, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined,
