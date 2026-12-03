@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type maplibregl from 'maplibre-gl';
-import { Download, Moon, Sun, Undo2, Video } from 'lucide-react';
+import { Download, Moon, Share2, Sun, Undo2, Video, X } from 'lucide-react';
 import {
   formatCoordText,
   parseRouteFromHash,
@@ -31,7 +31,15 @@ import { extractPhotoExif, reverseGeocode, type GeocodeResult } from './map/geoU
 import { buildDemoLakeToyaKml, parseTrackFileText } from './map/kmlParser';
 import type { KmlThreeCustomLayer } from './map/kmlThreeLayer';
 import { recognize2BuluScreenshot } from './ocr/tesseractWorker';
-import { exportKmlVideo, exportStillPoster } from './utils/exporter';
+import {
+  downloadBlobFile,
+  exportKmlVideo,
+  exportStillPoster,
+  isMobileExportContext,
+  shareImageToAlbum,
+  supportsNativeImageShare,
+  type ExportedPosterResult,
+} from './utils/exporter';
 import { PhotoStage } from './components/PhotoStage';
 import { MobileControls, type ControlSheet } from './components/MobileControls';
 import { HomePortal } from './components/HomePortal';
@@ -279,6 +287,7 @@ export function App() {
   });
 
   const [toast, setToast] = useState<string | null>(null);
+  const [exportPreview, setExportPreview] = useState<ExportedPosterResult | null>(null);
   const [activeSheet, setActiveSheet] = useState<ControlSheet | null>(() =>
     typeof window !== 'undefined' && window.innerWidth >= 900 ? 'map' : null
   );
@@ -976,17 +985,33 @@ export function App() {
     issueCameraCommand({ type: 'jump', pitch: nextPitch, bearing: 0 });
   }, [issueCameraCommand, state.map.pitch]);
 
+  const closeExportPreview = useCallback(() => {
+    setExportPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  }, []);
+
   const handleExportImage = useCallback(async () => {
     setIsExporting(true);
     setExportLabel('保存中');
     try {
-      await exportStillPoster({
+      const result = await exportStillPoster({
         state,
         mapInstance: mapInstanceRef.current,
         kmlPure3D: kmlPure3DRef.current,
         format: 'png',
       });
-      showToast('高清图片已保存');
+      if (isMobileExportContext()) {
+        setExportPreview((prev) => {
+          if (prev) URL.revokeObjectURL(prev.url);
+          return result;
+        });
+      } else {
+        downloadBlobFile(result.blob, result.filename);
+        URL.revokeObjectURL(result.url);
+        showToast('高清图片已保存');
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : '保存失败');
     } finally {
@@ -1230,6 +1255,71 @@ export function App() {
           }
         />
       </div>
+
+      {exportPreview && (
+        <div
+          className="export-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="保存高清成图"
+          onClick={closeExportPreview}
+        >
+          <div className="export-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="export-modal-head">
+              <span className="export-modal-title">
+                长按图片直接保存到相册
+              </span>
+              <button
+                className="export-modal-close"
+                onClick={closeExportPreview}
+                aria-label="关闭预览"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="export-modal-img-wrap">
+              <img
+                src={exportPreview.url}
+                alt={exportPreview.filename}
+                className="export-modal-img"
+              />
+            </div>
+
+            <div className="export-modal-actions">
+              {supportsNativeImageShare(exportPreview.blob, exportPreview.filename) && (
+                <button
+                  className="export-modal-btn primary"
+                  onClick={async () => {
+                    const status = await shareImageToAlbum(
+                      exportPreview.blob,
+                      exportPreview.filename
+                    );
+                    if (status === 'shared') {
+                      showToast('已打开系统分享');
+                    } else if (status === 'unsupported') {
+                      showToast('请长按上方图片保存到相册');
+                    }
+                  }}
+                >
+                  <Share2 size={15} />
+                  分享 / 存相册
+                </button>
+              )}
+              <button
+                className="export-modal-btn"
+                onClick={() => {
+                  downloadBlobFile(exportPreview.blob, exportPreview.filename);
+                  showToast('已开始下载原图文件');
+                }}
+              >
+                <Download size={15} />
+                下载原图文件
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && <div className="status-toast">{toast}</div>}
     </div>

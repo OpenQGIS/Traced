@@ -4,7 +4,7 @@ import type { KmlPure3DHandle } from '../components/KmlPure3DStage';
 import { renderCompositeFrame } from './compositor';
 import { computeExportDimensions, getTargetAspect } from './cropMath';
 
-function triggerDownload(blob: Blob, filename: string): void {
+export function downloadBlobFile(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -13,6 +13,52 @@ function triggerDownload(blob: Blob, filename: string): void {
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+export function isMobileExportContext(): boolean {
+  if (typeof window === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isTouchUa = /iPhone|iPad|iPod|Android|Mobile|MicroMessenger/i.test(ua);
+  const isCoarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  return isTouchUa || isCoarse || window.innerWidth < 900;
+}
+
+export function supportsNativeImageShare(blob: Blob, filename: string): boolean {
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
+  try {
+    const file = new File([blob], filename, { type: blob.type || 'image/png' });
+    return typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : true;
+  } catch {
+    return false;
+  }
+}
+
+export async function shareImageToAlbum(blob: Blob, filename: string): Promise<'shared' | 'cancelled' | 'unsupported'> {
+  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+    return 'unsupported';
+  }
+  try {
+    const file = new File([blob], filename, { type: blob.type || 'image/png' });
+    if (typeof navigator.canShare === 'function' && !navigator.canShare({ files: [file] })) {
+      return 'unsupported';
+    }
+    await navigator.share({
+      files: [file],
+      title: 'Traced 留迹',
+    });
+    return 'shared';
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') return 'cancelled';
+    return 'unsupported';
+  }
+}
+
+export interface ExportedPosterResult {
+  blob: Blob;
+  url: string;
+  filename: string;
+  width: number;
+  height: number;
 }
 
 /**
@@ -73,7 +119,7 @@ export async function exportStillPoster(options: {
   kmlPure3D?: KmlPure3DHandle | null;
   format?: 'png' | 'jpeg';
   maxEdge?: number;
-}): Promise<void> {
+}): Promise<ExportedPosterResult> {
   const { state, mapInstance, kmlPure3D, format = 'png', maxEdge = 2400 } = options;
   const [img, watermarkImg] = await Promise.all([
     loadImageElement(state.photo.src),
@@ -141,7 +187,9 @@ export async function exportStillPoster(options: {
   });
 
   const slug = (state.hud.title || 'traced-poster').replace(/[^\w\u4e00-\u9fa5-]+/g, '_');
-  triggerDownload(blob, `${slug}.${ext}`);
+  const filename = `${slug}.${ext}`;
+  const url = URL.createObjectURL(blob);
+  return { blob, url, filename, width: W, height: H };
 }
 
 /**
@@ -260,6 +308,6 @@ export async function exportKmlVideo(options: {
 
   const slug = (state.kml.fileName || 'traced-3d').replace(/\.[^.]+$/, '').replace(/[^\w\u4e00-\u9fa5-]+/g, '_');
   const filename = `${slug}-3d.${chosen.ext}`;
-  triggerDownload(blob, filename);
+  downloadBlobFile(blob, filename);
   return filename;
 }
