@@ -106,9 +106,11 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
       style,
       center: mapState.center,
       zoom: mapState.zoom,
-      bearing: mapState.bearing,
+      bearing: 0,
       pitch: mapState.pitch,
       maxPitch: 75,
+      dragRotate: false,
+      touchPitch: true,
       pixelRatio: Math.max(window.devicePixelRatio || 1, 2),
       localIdeographFontFamily: '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif',
       attributionControl: false,
@@ -118,6 +120,9 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
         antialias: true,
       },
     });
+
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
 
     mapInstanceRef.current = map;
 
@@ -142,11 +147,14 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
     };
 
     const handleMove = () => {
+      if (Math.abs(map.getBearing()) > 0.01) {
+        map.setBearing(0);
+      }
       const c = map.getCenter();
       onCameraChange({
         center: [c.lng, c.lat],
         zoom: map.getZoom(),
-        bearing: map.getBearing(),
+        bearing: 0,
         pitch: map.getPitch(),
       });
     };
@@ -219,14 +227,17 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
     if (interactive) {
       map.dragPan.enable();
       map.scrollZoom.enable();
-      map.dragRotate.enable();
+      map.dragRotate.disable();
       map.touchZoomRotate.enable();
+      map.touchZoomRotate.disableRotation();
+      map.touchPitch.enable();
       map.doubleClickZoom.enable();
     } else {
       map.dragPan.disable();
       map.scrollZoom.disable();
       map.dragRotate.disable();
       map.touchZoomRotate.disable();
+      map.touchPitch.disable();
       map.doubleClickZoom.disable();
     }
   }, [interactive, mapInstanceRef]);
@@ -251,7 +262,7 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
             {
               padding: 56,
               pitch: cameraCommand.pitch ?? 54,
-              bearing: cameraCommand.bearing ?? -20,
+              bearing: 0,
               duration: 750,
             }
           );
@@ -259,14 +270,14 @@ export const MapOverlay: React.FC<MapOverlayProps> = ({
           map.jumpTo({
             center: cameraCommand.center ?? map.getCenter(),
             zoom: cameraCommand.zoom ?? map.getZoom(),
-            bearing: cameraCommand.bearing ?? map.getBearing(),
+            bearing: 0,
             pitch: cameraCommand.pitch ?? map.getPitch(),
           });
         } else if (cameraCommand.type === 'jump') {
           map.jumpTo({
             center: cameraCommand.center ?? map.getCenter(),
             zoom: cameraCommand.zoom ?? map.getZoom(),
-            bearing: cameraCommand.bearing ?? map.getBearing(),
+            bearing: 0,
             pitch: cameraCommand.pitch ?? map.getPitch(),
           });
         }

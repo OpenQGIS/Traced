@@ -429,7 +429,7 @@ export function App() {
         type: 'fitBounds',
         bounds: parsed.bounds,
         pitch: 54,
-        bearing: -22,
+        bearing: 0,
       });
       showToast(`已加载轨迹 · ${parsed.stats.distanceKm} km · ↑${parsed.stats.elevGainM}m`);
     },
@@ -647,11 +647,12 @@ export function App() {
       ...prev,
       map: {
         ...prev.map,
+        bearing: 0,
         pitch: nextPitch,
         terrain3D: turningOn && prev.map.mode === 'terrain',
       },
     }));
-    issueCameraCommand({ type: 'jump', pitch: nextPitch });
+    issueCameraCommand({ type: 'jump', pitch: nextPitch, bearing: 0 });
   }, [issueCameraCommand, state.map.pitch, state.map.terrain3D]);
 
   const handleExportImage = useCallback(async () => {
@@ -819,7 +820,7 @@ export function App() {
             setState((prev) => ({ ...prev, map: { ...prev.map, labelLang } }))
           }
           onSelectGeocode={handleSelectGeocode}
-          onCameraSlider={(patch) => issueCameraCommand({ type: 'jump', ...patch })}
+          onCameraSlider={(patch) => issueCameraCommand({ type: 'jump', bearing: 0, ...patch })}
           onUpdateBlend={(patch: Partial<BlendState>) =>
             setState((prev) => ({ ...prev, blend: { ...prev.blend, ...patch } }))
           }
