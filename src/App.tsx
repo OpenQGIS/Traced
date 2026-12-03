@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type maplibregl from 'maplibre-gl';
-import { Download, Undo2, Video } from 'lucide-react';
+import { Download, Moon, Sun, Undo2, Video } from 'lucide-react';
 import {
   formatCoordText,
   parseRouteFromHash,
@@ -38,6 +38,7 @@ import { HomePortal } from './components/HomePortal';
 import type { KmlPure3DHandle } from './components/KmlPure3DStage';
 
 const STORAGE_KEY = 'traced.v1.prefs';
+const THEME_STORAGE_KEY = 'traced.v1.theme';
 
 interface PersistedPrefs {
   mapMode?: MapMode;
@@ -240,6 +241,14 @@ function extractUndoSnapshot(s: StudioState): UndoSnapshot {
 }
 
 export function App() {
+  const [uiTheme, setUiTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      return saved === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
   const [routeView, setRouteView] = useState<RouteView>(() =>
     parseRouteFromHash(window.location.hash)
   );
@@ -282,6 +291,19 @@ export function App() {
     setToast(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', uiTheme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, uiTheme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [uiTheme]);
+
+  const handleToggleUiTheme = useCallback(() => {
+    setUiTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
   const issueCameraCommand = useCallback(
@@ -949,15 +971,31 @@ export function App() {
   );
 
   if (routeView === 'home') {
-    return <HomePortal onEnterSubApp={handleSwitchSubApp} />;
+    return (
+      <HomePortal
+        uiTheme={uiTheme}
+        onToggleTheme={handleToggleUiTheme}
+        onEnterSubApp={handleSwitchSubApp}
+      />
+    );
   }
 
   return (
     <div className="mobile-shell">
       <header className="mobile-topbar">
-        <button className="brand-name-btn" onClick={handleGoHome} title="返回首页">
-          traced
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button className="brand-name-btn" onClick={handleGoHome} title="返回首页">
+            traced
+          </button>
+          <button
+            className="save-btn secondary"
+            onClick={handleToggleUiTheme}
+            title="切换浅色 / 深色界面"
+            style={{ padding: '0 7px', height: 26 }}
+          >
+            {uiTheme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
+          </button>
+        </div>
 
         <nav className="subapp-switcher" aria-label="子项目切换">
           {(

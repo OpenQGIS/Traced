@@ -1,19 +1,36 @@
 import React from 'react';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Moon, Sun } from 'lucide-react';
 import type { SubAppMode } from '../types/studio';
 
 interface HomePortalProps {
+  uiTheme: 'dark' | 'light';
+  onToggleTheme: () => void;
   onEnterSubApp: (mode: SubAppMode) => void;
 }
 
-export const HomePortal: React.FC<HomePortalProps> = ({ onEnterSubApp }) => {
+export const HomePortal: React.FC<HomePortalProps> = ({
+  uiTheme,
+  onToggleTheme,
+  onEnterSubApp,
+}) => {
   return (
     <div className="home-portal">
       <div className="home-inner">
         <header className="home-header">
-          <div className="home-brand-row">
-            <span className="home-brand-title">traced</span>
-            <span className="home-brand-cn">留迹</span>
+          <div className="home-brand-row" style={{ justifyContent: 'space-between', width: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+              <span className="home-brand-title">traced</span>
+              <span className="home-brand-cn">留迹</span>
+            </div>
+            <button
+              className="btn-compact"
+              onClick={onToggleTheme}
+              title="切换浅色 / 深色界面"
+              style={{ height: 30, borderRadius: 99 }}
+            >
+              {uiTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+              {uiTheme === 'dark' ? '浅色' : '深色'}
+            </button>
           </div>
           <p className="home-tagline">
             把城市路网、3D 立体轨迹与运动数据，克制地叠进你的旅行照片里。

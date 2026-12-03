@@ -17,6 +17,35 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
+:root[data-theme='light'] {
+  --bg-canvas: #f2f4f7;
+  --bg-panel: #ffffff;
+  --bg-elevated: #f3f5f8;
+  --bg-hover: #e7ebf0;
+  --border: #e1e5ec;
+  --border-strong: #c8cfd9;
+  --text-primary: #14181f;
+  --text-secondary: #515a69;
+  --text-muted: #828c9c;
+  --accent: #c87b16;
+  --accent-dim: rgba(200, 123, 22, 0.12);
+}
+
+:root[data-theme='light'] .stage-frame {
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  background: #e9ecf1;
+}
+
+:root[data-theme='light'] .home-card:hover {
+  background: #fafbfc;
+}
+
+:root[data-theme='light'] .status-toast {
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--text-primary);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
