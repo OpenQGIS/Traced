@@ -180,6 +180,7 @@ export interface OutdoorStatsState {
   showTrack2D: boolean;
   showElevProfile: boolean;
   showContours: boolean;
+  contoursOpacity: number; // 0.1..1 opacity of lazy contour overlay in #/stats
   track2DColorMode: KmlColorMode;
   track2DScale: number;
   track2DOffsetX: number;

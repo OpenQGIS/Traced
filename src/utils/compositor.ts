@@ -246,7 +246,7 @@ export function renderCompositeFrame(
   // 3C. Optional lazy contours + 2D Planar Trajectory & Elevation Profile for #/stats
   if (state.subApp === 'stats' && state.stats.showContours && mapCanvas && mapCanvas.width > 0 && mapCanvas.height > 0) {
     ctx.save();
-    ctx.globalAlpha = 0.78;
+    ctx.globalAlpha = state.stats.contoursOpacity;
     ctx.drawImage(mapCanvas, 0, 0, W, H);
     ctx.restore();
   }

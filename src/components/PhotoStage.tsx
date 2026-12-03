@@ -116,7 +116,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
       labelLang: 'off' as const,
       showPin: false,
       roadsOpacity: 0,
-      contoursOpacity: 0.82,
+      contoursOpacity: state.stats.contoursOpacity,
       layers: {
         roads: false,
         water: false,
@@ -271,7 +271,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
             zIndex: 5,
             visibility: showMapLayer ? 'visible' : 'hidden',
             pointerEvents: showMapLayer ? 'auto' : 'none',
-            opacity: showMap ? state.blend.opacity : showStatsContours ? 0.78 : 0,
+            opacity: showMap ? state.blend.opacity : showStatsContours ? state.stats.contoursOpacity : 0,
             ...(showMap ? mapMaskStyle : {}),
           }}
           onPointerDown={(e) => {

@@ -1156,6 +1156,26 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   </div>
                 )}
 
+                {state.stats.showContours && (
+                  <div className="slider-row">
+                    <span>等高线</span>
+                    <input
+                      type="range"
+                      className="range-input"
+                      min={0.1}
+                      max={1}
+                      step={0.05}
+                      value={state.stats.contoursOpacity}
+                      onChange={(e) =>
+                        onUpdateStats({ contoursOpacity: parseFloat(e.target.value) })
+                      }
+                    />
+                    <span className="val-mono">
+                      {Math.round(state.stats.contoursOpacity * 100)}%
+                    </span>
+                  </div>
+                )}
+
                 {state.kml.loaded && state.stats.showTrack2D && (
                   <div className="slider-row">
                     <span>轨迹大小</span>

@@ -172,6 +172,7 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
       showTrack2D: false,
       showElevProfile: false,
       showContours: false,
+      contoursOpacity: 0.78,
       track2DColorMode: 'solid',
       track2DScale: 0.92,
       track2DOffsetX: 0,

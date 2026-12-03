@@ -342,8 +342,8 @@ function applyOrderedDither(rgba: Uint8ClampedArray, w: number, h: number, stren
 
 /**
  * Export an animated 3D KML trajectory as a high-quality looping GIF (pure frontend via gifenc).
- * Uses 800px resolution, 15fps, rgb565 quantization, stable global palette (zero frame flicker),
- * and 4x4 ordered Bayer dithering for smooth photo gradients.
+ * Uses 800px resolution, 15fps, rgb565 quantization, stable 255-color global palette (+1 transparent
+ * delta slot for inter-frame transparency compression), and 4x4 ordered Bayer dithering.
  */
 export async function exportKmlGif(options: {
   state: StudioState;
@@ -405,25 +405,46 @@ export async function exportKmlGif(options: {
     return ctx.getImageData(0, 0, W, H).data;
   };
 
-  // Pre-compute ONE high-precision rgb565 global palette from the final frame (contains full track + dot + photo)
-  // This eliminates inter-frame color flicker, shrinks file size, and makes encoding 3x faster!
+  // Pre-compute ONE high-precision 255-color rgb565 global palette from the final frame
+  // (contains full track + dot + photo), reserving the last slot as a dedicated transparent index
+  // for inter-frame delta compression. Because ordered Bayer dithering is temporally stable,
+  // unchanged background pixels quantize to identical indices across frames and compress away.
   const refRgba = renderFrameAt(1);
-  const globalPalette = quantize(refRgba, 256, { format: 'rgb565' });
+  const rawPalette = quantize(refRgba, 255, { format: 'rgb565' });
+  const transparentIndex = rawPalette.length;
+  const globalPalette = [...rawPalette, [0, 0, 0]];
 
   const gif = GIFEncoder();
+  const diffBuffer = new Uint8Array(W * H);
+  let prevIndex: Uint8Array | null = null;
 
   for (let i = 0; i < totalFrames; i++) {
     const t = totalFrames > 1 ? i / (totalFrames - 1) : 1;
     const rgba = i === totalFrames - 1 ? refRgba : renderFrameAt(t);
     const dithered = applyOrderedDither(rgba, W, H, 14);
-    const index = applyPalette(dithered, globalPalette, 'rgb565');
+    const index = applyPalette(dithered, rawPalette, 'rgb565');
     const delay = i === totalFrames - 1 ? 850 : frameDelayMs;
 
-    gif.writeFrame(index, W, H, {
-      palette: i === 0 ? globalPalette : undefined,
-      delay,
-      repeat: 0,
-    });
+    if (i === 0 || !prevIndex) {
+      gif.writeFrame(index, W, H, {
+        palette: globalPalette,
+        delay,
+        repeat: 0,
+        dispose: 1,
+      });
+    } else {
+      for (let p = 0; p < index.length; p++) {
+        diffBuffer[p] = index[p] === prevIndex[p] ? transparentIndex : index[p];
+      }
+      gif.writeFrame(diffBuffer, W, H, {
+        delay,
+        dispose: 1,
+        transparent: true,
+        transparentIndex,
+      });
+    }
+
+    prevIndex = index;
 
     onProgress((i + 1) / totalFrames);
     if (i % 3 === 0) {
