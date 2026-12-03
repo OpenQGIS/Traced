@@ -306,6 +306,78 @@ function drawOutdoorStatsHud(
     ctx.shadowOffsetY = 0;
   };
 
+  // Soft borderless feathered mist + subtle blur helper for film-strip & editorial-grid
+  const drawSoftFeatheredMist = (x: number, y: number, w: number, h: number) => {
+    clearShadow();
+    const padMx = Math.round(W * 0.035);
+    const padMy = Math.round(W * 0.028);
+    const mx = Math.max(0, x - padMx);
+    const my = Math.max(0, y - padMy);
+    const mw = Math.min(W - mx, w + padMx * 2);
+    const mh = Math.min(H - my, h + padMy * 2);
+    if (mw < 8 || mh < 8) return;
+
+    // 1. Subtle feathered blur (downscale by 6 -> soft blur, feathered radially to 0 at edges)
+    const sw = Math.max(16, Math.round(mw / 6));
+    const sh = Math.max(8, Math.round(mh / 6));
+    const small = document.createElement('canvas');
+    small.width = sw;
+    small.height = sh;
+    const sctx = small.getContext('2d');
+    if (sctx) {
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(ctx.canvas, mx, my, mw, mh, 0, 0, sw, sh);
+
+      const mistOff = document.createElement('canvas');
+      mistOff.width = mw;
+      mistOff.height = mh;
+      const mctx = mistOff.getContext('2d');
+      if (mctx) {
+        mctx.imageSmoothingEnabled = true;
+        mctx.imageSmoothingQuality = 'high';
+        mctx.drawImage(small, 0, 0, mw, mh);
+
+        // Soft elliptical feather mask
+        mctx.globalCompositeOperation = 'destination-in';
+        mctx.save();
+        mctx.translate(mw / 2, mh / 2);
+        mctx.scale(mw / 2, mh / 2);
+        const maskGrad = mctx.createRadialGradient(0, 0, 0.35, 0, 0, 1);
+        maskGrad.addColorStop(0, 'rgba(0,0,0,1)');
+        maskGrad.addColorStop(0.68, 'rgba(0,0,0,0.55)');
+        maskGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        mctx.fillStyle = maskGrad;
+        mctx.beginPath();
+        mctx.arc(0, 0, 1, 0, Math.PI * 2);
+        mctx.fill();
+        mctx.restore();
+
+        ctx.drawImage(mistOff, mx, my);
+      }
+    }
+
+    // 2. Soft elliptical dark/light scrim with zero hard edges
+    ctx.save();
+    ctx.translate(mx + mw / 2, my + mh / 2);
+    ctx.scale(mw / 2, mh / 2);
+    const scrimGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    if (isLight) {
+      scrimGrad.addColorStop(0, 'rgba(10, 14, 20, 0.42)');
+      scrimGrad.addColorStop(0.55, 'rgba(10, 14, 20, 0.22)');
+      scrimGrad.addColorStop(1, 'rgba(10, 14, 20, 0)');
+    } else {
+      scrimGrad.addColorStop(0, 'rgba(255, 255, 255, 0.52)');
+      scrimGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.26)');
+      scrimGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    }
+    ctx.fillStyle = scrimGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
   ctx.save();
 
   if (stats.template === 'film-strip') {
@@ -327,35 +399,8 @@ function drawOutdoorStatsHud(
     const boxH = padV * 2 + metaBlockH + dividerGap + rowsH;
     const boxX = boxPadX;
     const boxY = H - boxBottom - boxH;
-    const radius = Math.round(W * 0.016);
 
-    // Soft frosted backdrop behind the film-strip box (matches CSS backdrop-filter: blur(8px))
-    clearShadow();
-    const sw = Math.max(24, Math.round(boxW / 12));
-    const sh = Math.max(12, Math.round(boxH / 12));
-    const blurSmall = document.createElement('canvas');
-    blurSmall.width = sw;
-    blurSmall.height = sh;
-    const bsCtx = blurSmall.getContext('2d');
-    if (bsCtx) {
-      bsCtx.imageSmoothingEnabled = true;
-      bsCtx.imageSmoothingQuality = 'high';
-      bsCtx.drawImage(ctx.canvas, boxX, boxY, boxW, boxH, 0, 0, sw, sh);
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(boxX, boxY, boxW, boxH, radius);
-      ctx.clip();
-      ctx.drawImage(blurSmall, boxX, boxY, boxW, boxH);
-      ctx.restore();
-    }
-
-    ctx.fillStyle = isLight ? 'rgba(12, 16, 22, 0.46)' : 'rgba(255, 255, 255, 0.68)';
-    ctx.strokeStyle = isLight ? 'rgba(255, 255, 255, 0.24)' : 'rgba(17, 22, 29, 0.18)';
-    ctx.lineWidth = Math.max(1, s);
-    ctx.beginPath();
-    ctx.roundRect(boxX, boxY, boxW, boxH, radius);
-    ctx.fill();
-    ctx.stroke();
+    drawSoftFeatheredMist(boxX, boxY, boxW, boxH);
 
     let curY = boxY + padV;
     if (hasMeta) {
@@ -401,14 +446,7 @@ function drawOutdoorStatsHud(
     const startX = (W - cols * colW) / 2;
     const topY = boxY + Math.round(10 * s) + metaH;
 
-    clearShadow();
-    ctx.fillStyle = isLight ? 'rgba(12, 16, 22, 0.48)' : 'rgba(255, 255, 255, 0.68)';
-    ctx.strokeStyle = isLight ? 'rgba(255, 255, 255, 0.24)' : 'rgba(17, 22, 29, 0.18)';
-    ctx.lineWidth = Math.max(1, s);
-    ctx.beginPath();
-    ctx.roundRect(boxX, boxY, boxW, boxH, Math.round(9 * s));
-    ctx.fill();
-    ctx.stroke();
+    drawSoftFeatheredMist(boxX, boxY, boxW, boxH);
 
     applyTextShadow();
     if (hasMeta) {
