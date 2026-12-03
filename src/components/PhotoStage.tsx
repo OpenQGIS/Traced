@@ -179,7 +179,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
             kmlState={HIDDEN_KML_FOR_MAP}
             blend={state.blend}
             textColor={state.hud.textColor}
-            interactive={showMap && state.tool === 'pan'}
+            interactive={showMap}
             cameraCommand={cameraCommand}
             mapInstanceRef={mapInstanceRef}
             kmlLayerRef={kmlLayerRef}

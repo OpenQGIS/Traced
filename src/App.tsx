@@ -570,26 +570,11 @@ export function App() {
     [issueCameraCommand, showToast]
   );
 
-  // Apply parsed KML / GPX
+  // Apply parsed KML / GPX — strictly isolated to #/kml pure 3D state (never moves #/map location!)
   const applyParsedKml = useCallback(
     (parsed: ReturnType<typeof parseTrackFileText>, fileName: string) => {
-      const midPt = parsed.points[Math.floor(parsed.points.length / 2)];
       setState((prev) => ({
         ...prev,
-        map: {
-          ...prev.map,
-          mode: 'terrain',
-          terrain3D: true,
-          pitch: Math.max(prev.map.pitch, 54),
-          pinCoord: [midPt.lng, midPt.lat],
-          layers: {
-            ...prev.map.layers,
-            contours: true,
-            water: true,
-            roads: true,
-            railway: true,
-          },
-        },
         kml: {
           ...prev.kml,
           loaded: true,
@@ -613,21 +598,11 @@ export function App() {
           maxEleM: String(parsed.stats.maxEleM),
           minEleM: String(parsed.stats.minEleM),
         },
-        hud: {
-          ...prev.hud,
-          coordText: formatCoordText(midPt.lng, midPt.lat),
-        },
       }));
 
-      issueCameraCommand({
-        type: 'fitBounds',
-        bounds: parsed.bounds,
-        pitch: 54,
-        bearing: 0,
-      });
       showToast(`已加载轨迹 · ${parsed.stats.distanceKm} km · ↑${parsed.stats.elevGainM}m`);
     },
-    [issueCameraCommand, showToast]
+    [showToast]
   );
 
   const handleUploadKml = useCallback(

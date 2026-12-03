@@ -393,8 +393,8 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               </div>
               <div className="hint-line">
                 {state.blend.maskType === 'circle'
-                  ? '拖动圆心移动位置 · 拖动右侧黄点调大小'
-                  : '拖动白点贴合天际线 · 点「+」新增节点'}
+                  ? '拖中心「+」移圆框 · 拖黄点调大小 · 空白处直接缩放移动地图'
+                  : '拖中心「+」移整框 · 拖白点调轮廓 · 空白处直接缩放移动地图'}
               </div>
             </div>
           ) : mapPanel === 'style' ? (

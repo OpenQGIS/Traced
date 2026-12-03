@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import type { CircleMask, MaskShapeType, PolygonPoint } from '../types/studio';
+import { getPolygonVisualCenter } from '../utils/polygonMask';
 
 interface PolygonMaskEditorProps {
   active: boolean;
@@ -21,9 +22,12 @@ function snapEdge(v: number): number {
 }
 
 /**
- * Touch-friendly interactive boundary editor over the photo stage:
- * - Circle mode: ONLY 2 handles (center drag to move + edge handle to resize radius).
- * - Polygon mode: drag vertices, tap '+' midpoints to insert, double-click to remove.
+ * Non-conflicting boundary overlay editor:
+ * - The SVG background & shape interior use pointer-events: none so touching/pinching anywhere
+ *   outside the handles pans & zooms the underlying MapLibre map directly!
+ * - Only the explicit handles capture pointer events:
+ *   - Circle mode: center move handle + right-edge radius handle.
+ *   - Polygon mode: center whole-frame move handle + vertex handles + '+' midpoint handles.
  */
 export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
   active,
@@ -38,6 +42,11 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const draggingIndexRef = useRef<number | null>(null);
+  const polyMoveRef = useRef<{
+    startX: number;
+    startY: number;
+    origPoints: PolygonPoint[];
+  } | null>(null);
   const circleDragRef = useRef<'move' | 'resize' | null>(null);
 
   if (!active) return null;
@@ -51,7 +60,7 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
     };
   };
 
-  // ==================== CIRCLE MODE (2 CLEAN HANDLES) ====================
+  // ==================== CIRCLE MODE (2 HANDLES, MAP PAN/ZOOM PASSES THROUGH) ====================
   if (maskType === 'circle') {
     const minDim = Math.max(1, Math.min(width, height));
     const cxPx = circle.cx * width;
@@ -88,6 +97,7 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
         height={height}
         viewBox={`0 0 ${width} ${height}`}
         className="polygon-editor-svg"
+        style={{ pointerEvents: 'none' }}
         onPointerMove={handleCircleMove}
         onPointerUp={() => {
           circleDragRef.current = null;
@@ -96,45 +106,41 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
           circleDragRef.current = null;
         }}
       >
-        {/* Draggable circle body to move */}
+        {/* Dashed visual outline only — pointer-events: none so map underneath stays pan/zoomable */}
         <circle
           cx={cxPx}
           cy={cyPx}
           r={rPx}
-          fill="rgba(229, 164, 77, 0.08)"
+          fill="none"
           stroke="#E5A44D"
           strokeWidth={1.8}
           strokeDasharray="6 4"
-          style={{ cursor: 'move' }}
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            svgRef.current?.setPointerCapture(e.pointerId);
-            circleDragRef.current = 'move';
-          }}
+          style={{ pointerEvents: 'none' }}
         />
 
-        {/* Handle 1: Center move dot */}
+        {/* Handle 1: Center move handle (drag to move entire circle frame) */}
         <g
           transform={`translate(${cxPx}, ${cyPx})`}
-          style={{ cursor: 'move' }}
+          style={{ pointerEvents: 'all', cursor: 'move' }}
           onPointerDown={(e) => {
             e.stopPropagation();
-            svgRef.current?.setPointerCapture(e.pointerId);
+            (e.currentTarget as Element).setPointerCapture(e.pointerId);
             circleDragRef.current = 'move';
           }}
         >
           <circle r={24} fill="transparent" />
-          <circle r={12} fill="rgba(229, 164, 77, 0.25)" />
-          <circle r={6.5} fill="#FFFFFF" stroke="#12151B" strokeWidth={2} />
+          <circle r={13} fill="rgba(18, 21, 27, 0.72)" stroke="#E5A44D" strokeWidth={1.5} />
+          <line x1={-5} y1={0} x2={5} y2={0} stroke="#FFFFFF" strokeWidth={1.6} />
+          <line x1={0} y1={-5} x2={0} y2={5} stroke="#FFFFFF" strokeWidth={1.6} />
         </g>
 
-        {/* Handle 2: Edge radius resize handle */}
+        {/* Handle 2: Right-edge radius resize handle */}
         <g
           transform={`translate(${handleX}, ${handleY})`}
-          style={{ cursor: 'ew-resize' }}
+          style={{ pointerEvents: 'all', cursor: 'ew-resize' }}
           onPointerDown={(e) => {
             e.stopPropagation();
-            svgRef.current?.setPointerCapture(e.pointerId);
+            (e.currentTarget as Element).setPointerCapture(e.pointerId);
             circleDragRef.current = 'resize';
           }}
         >
@@ -145,19 +151,23 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
     );
   }
 
-  // ==================== POLYGON MODE ====================
+  // ==================== POLYGON MODE (WHOLE-FRAME MOVE + VERTICES, MAP PASSES THROUGH) ====================
   if (points.length < 3) return null;
+
+  const vc = getPolygonVisualCenter(points);
+  const vcx = vc.x * width;
+  const vcy = vc.y * height;
 
   const handleVertexDown = (idx: number, e: React.PointerEvent) => {
     e.stopPropagation();
-    svgRef.current?.setPointerCapture(e.pointerId);
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
     draggingIndexRef.current = idx;
     onChange(points, idx);
   };
 
   const handleMidpointDown = (afterIdx: number, mid: PolygonPoint, e: React.PointerEvent) => {
     e.stopPropagation();
-    svgRef.current?.setPointerCapture(e.pointerId);
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
     const next = [...points];
     const insertAt = afterIdx + 1;
     next.splice(insertAt, 0, mid);
@@ -165,7 +175,45 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
     onChange(next, insertAt);
   };
 
+  const handleWholePolyDown = (e: React.PointerEvent) => {
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    polyMoveRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origPoints: points.map((p) => ({ ...p })),
+    };
+  };
+
   const handlePointerMove = (e: React.PointerEvent) => {
+    if (polyMoveRef.current) {
+      const rect = svgRef.current?.getBoundingClientRect();
+      if (!rect || rect.width < 1 || rect.height < 1) return;
+      const dx = (e.clientX - polyMoveRef.current.startX) / rect.width;
+      const dy = (e.clientY - polyMoveRef.current.startY) / rect.height;
+
+      // Clamp translation so polygon stays within [0..1] bounds
+      let minX = Infinity,
+        maxX = -Infinity,
+        minY = Infinity,
+        maxY = -Infinity;
+      for (const p of polyMoveRef.current.origPoints) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+      const clampedDx = Math.max(-minX, Math.min(1 - maxX, dx));
+      const clampedDy = Math.max(-minY, Math.min(1 - maxY, dy));
+
+      const moved = polyMoveRef.current.origPoints.map((p) => ({
+        x: p.x + clampedDx,
+        y: p.y + clampedDy,
+      }));
+      onChange(moved, null);
+      return;
+    }
+
     const idx = draggingIndexRef.current;
     if (idx === null) return;
     const pos = getNormPos(e.clientX, e.clientY);
@@ -175,6 +223,7 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
 
   const handlePointerUp = () => {
     draggingIndexRef.current = null;
+    polyMoveRef.current = null;
   };
 
   const handleVertexDoubleClick = (idx: number, e: React.MouseEvent) => {
@@ -195,30 +244,45 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
       height={height}
       viewBox={`0 0 ${width} ${height}`}
       className="polygon-editor-svg"
+      style={{ pointerEvents: 'none' }}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      onPointerDown={() => onChange(points, null)}
     >
+      {/* Visual outline only — map pan/zoom passes cleanly through interior */}
       <polygon
         points={polyStr}
-        fill="rgba(229, 164, 77, 0.08)"
+        fill="none"
         stroke="#E5A44D"
         strokeWidth={1.8}
         strokeDasharray="6 4"
+        style={{ pointerEvents: 'none' }}
       />
 
+      {/* Whole-polygon center move handle */}
+      <g
+        transform={`translate(${vcx}, ${vcy})`}
+        style={{ pointerEvents: 'all', cursor: 'move' }}
+        onPointerDown={handleWholePolyDown}
+      >
+        <circle r={24} fill="transparent" />
+        <circle r={13} fill="rgba(18, 21, 27, 0.72)" stroke="#E5A44D" strokeWidth={1.5} />
+        <line x1={-5} y1={0} x2={5} y2={0} stroke="#FFFFFF" strokeWidth={1.6} />
+        <line x1={0} y1={-5} x2={0} y2={5} stroke="#FFFFFF" strokeWidth={1.6} />
+      </g>
+
+      {/* Midpoint insert handles */}
       {points.map((pt, i) => {
         const next = points[(i + 1) % points.length];
         const mx = (pt.x + next.x) / 2;
         const my = (pt.y + next.y) / 2;
         const segLen = Math.hypot((next.x - pt.x) * width, (next.y - pt.y) * height);
-        if (segLen < 38) return null;
+        if (segLen < 42) return null;
         return (
           <g
             key={`mid-${i}`}
             transform={`translate(${mx * width}, ${my * height})`}
-            style={{ cursor: 'copy' }}
+            style={{ pointerEvents: 'all', cursor: 'copy' }}
             onPointerDown={(e) => handleMidpointDown(i, { x: mx, y: my }, e)}
           >
             <circle r={16} fill="transparent" />
@@ -229,13 +293,14 @@ export const PolygonMaskEditor: React.FC<PolygonMaskEditorProps> = ({
         );
       })}
 
+      {/* Vertex handles */}
       {points.map((pt, i) => {
         const isSelected = selectedIndex === i;
         return (
           <g
             key={`v-${i}`}
             transform={`translate(${pt.x * width}, ${pt.y * height})`}
-            style={{ cursor: 'grab' }}
+            style={{ pointerEvents: 'all', cursor: 'grab' }}
             onPointerDown={(e) => handleVertexDown(i, e)}
             onDoubleClick={(e) => handleVertexDoubleClick(i, e)}
           >
