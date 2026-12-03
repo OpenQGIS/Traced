@@ -21,7 +21,9 @@ export const DEFAULT_SKY_POLYGON: PolygonPoint[] = [
  * Compute the visual bounding-box center [0..1, 0..1] of the active mask (circle or polygon),
  * so MapLibre can place the GPS pin / track dead-center inside the visible mask shape.
  */
-export function getMaskVisualCenter(blend: Pick<BlendState, 'maskType' | 'circle' | 'polygon'>): PolygonPoint {
+export function getMaskVisualCenter(
+  blend: Pick<BlendState, 'maskType' | 'circle' | 'polygon'>
+): PolygonPoint {
   if (blend.maskType === 'circle') {
     return { x: blend.circle.cx, y: blend.circle.cy };
   }
@@ -47,8 +49,7 @@ export function getPolygonVisualCenter(points: PolygonPoint[]): PolygonPoint {
 }
 
 /**
- * Generate a normalized [0..1] polygon for common cartographic mask presets,
- * using the photo's aspect ratio so the circle preset is a true geometric circle.
+ * Generate a normalized [0..1] polygon for common cartographic mask presets.
  */
 export function buildPresetPolygon(
   preset: MaskShapePreset,
@@ -73,7 +74,6 @@ export function buildPresetPolygon(
       { x: 0.08, y: 0.58 },
     ];
   }
-  // True circle in upper-center of the photo (16 vertices, smooth & editable)
   const aspect = Math.max(0.4, Math.min(2.5, aspectRatio));
   const rx = aspect >= 1 ? 0.28 / aspect : 0.34;
   const ry = rx * aspect;
@@ -92,9 +92,73 @@ export function buildPresetPolygon(
 }
 
 /**
+ * Fast separable 2-pass alpha-channel box blur (approximates Gaussian blur).
+ * Works 100% identically on iOS Safari / WeChat WebView where ctx.filter='blur()' is unsupported!
+ */
+function blurAlphaChannel(
+  data: Uint8ClampedArray,
+  w: number,
+  h: number,
+  radius: number
+): void {
+  const r = Math.max(1, Math.min(Math.floor(Math.min(w, h) / 2), Math.round(radius)));
+  const len = w * h;
+  const src = new Float32Array(len);
+  const tmp = new Float32Array(len);
+
+  for (let i = 0; i < len; i++) {
+    src[i] = data[i * 4 + 3];
+  }
+
+  const div = r * 2 + 1;
+
+  // 2 passes of H + V box blur -> smooth Gaussian-like falloff
+  for (let pass = 0; pass < 2; pass++) {
+    // Horizontal pass: src -> tmp
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      let sum = 0;
+      for (let k = -r; k <= r; k++) {
+        const x = k < 0 ? 0 : k >= w ? w - 1 : k;
+        sum += src[row + x];
+      }
+      for (let x = 0; x < w; x++) {
+        tmp[row + x] = sum / div;
+        const removeX = x - r < 0 ? 0 : x - r;
+        const addX = x + r + 1 >= w ? w - 1 : x + r + 1;
+        sum += src[row + addX] - src[row + removeX];
+      }
+    }
+
+    // Vertical pass: tmp -> src
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      for (let k = -r; k <= r; k++) {
+        const y = k < 0 ? 0 : k >= h ? h - 1 : k;
+        sum += tmp[y * w + x];
+      }
+      for (let y = 0; y < h; y++) {
+        src[y * w + x] = sum / div;
+        const removeY = y - r < 0 ? 0 : y - r;
+        const addY = y + r + 1 >= h ? h - 1 : y + r + 1;
+        sum += tmp[addY * w + x] - tmp[removeY * w + x];
+      }
+    }
+  }
+
+  for (let i = 0; i < len; i++) {
+    const a = Math.max(0, Math.min(255, Math.round(src[i])));
+    data[i * 4] = 255;
+    data[i * 4 + 1] = 255;
+    data[i * 4 + 2] = 255;
+    data[i * 4 + 3] = a;
+  }
+}
+
+/**
  * Render a feathered white-on-transparent polygon mask canvas.
- * Vertices flush with outer photo edges (<=0.005 or >=0.995) are extruded past the
- * blur radius so the outer photo border stays crisp while interior cut edges feather smoothly.
+ * Uses pure JS separable alpha blur (instead of ctx.filter) so iOS Safari / iPhone WebViews
+ * render deep, silky-smooth feathering identically to desktop Chrome.
  */
 export function renderPolygonMaskCanvas(
   points: PolygonPoint[],
@@ -102,8 +166,11 @@ export function renderPolygonMaskCanvas(
   height: number,
   featherSize: number
 ): HTMLCanvasElement {
-  const w = Math.max(2, Math.round(width));
-  const h = Math.max(2, Math.round(height));
+  const maxWorkEdge = 240;
+  const scale = Math.min(1, maxWorkEdge / Math.max(1, width, height));
+  const w = Math.max(2, Math.round(width * scale));
+  const h = Math.max(2, Math.round(height * scale));
+
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -116,20 +183,15 @@ export function renderPolygonMaskCanvas(
     return canvas;
   }
 
-  const blurPx = Math.round(Math.max(0, featherSize) * Math.min(w, h) * 0.14);
-  const pad = blurPx * 2.2;
+  const blurRadius = Math.round(Math.max(0, featherSize) * Math.min(w, h) * 0.22);
+  const pad = blurRadius * 2;
 
-  ctx.save();
-  if (blurPx > 0) {
-    ctx.filter = `blur(${blurPx}px)`;
-  }
   ctx.fillStyle = '#FFFFFF';
   ctx.beginPath();
-
   points.forEach((pt, idx) => {
     let px = pt.x * w;
     let py = pt.y * h;
-    if (blurPx > 0) {
+    if (blurRadius > 0) {
       if (pt.x <= 0.005) px = -pad;
       else if (pt.x >= 0.995) px = w + pad;
       if (pt.y <= 0.005) py = -pad;
@@ -138,16 +200,21 @@ export function renderPolygonMaskCanvas(
     if (idx === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   });
-
   ctx.closePath();
   ctx.fill();
-  ctx.restore();
+
+  if (blurRadius >= 1) {
+    const imgData = ctx.getImageData(0, 0, w, h);
+    blurAlphaChannel(imgData.data, w, h, blurRadius);
+    ctx.putImageData(imgData, 0, 0);
+  }
 
   return canvas;
 }
 
 /**
- * Render a smooth, mathematically true feathered circle mask canvas.
+ * Render a smooth, mathematically true feathered circle mask using native radial gradient
+ * (100% supported on iOS Safari with zero ctx.filter dependency).
  */
 export function renderCircleMaskCanvas(
   circle: CircleMask,
@@ -155,29 +222,42 @@ export function renderCircleMaskCanvas(
   height: number,
   featherSize: number
 ): HTMLCanvasElement {
-  const w = Math.max(2, Math.round(width));
-  const h = Math.max(2, Math.round(height));
+  const maxWorkEdge = 280;
+  const scale = Math.min(1, maxWorkEdge / Math.max(1, width, height));
+  const w = Math.max(2, Math.round(width * scale));
+  const h = Math.max(2, Math.round(height * scale));
+
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
 
-  const blurPx = Math.round(Math.max(0, featherSize) * Math.min(w, h) * 0.14);
+  const minDim = Math.min(w, h);
   const cx = circle.cx * w;
   const cy = circle.cy * h;
-  const r = Math.max(12, circle.radius * Math.min(w, h));
+  const r = Math.max(10, circle.radius * minDim);
+  const featherPx = Math.max(0, featherSize) * r * 1.35;
 
-  ctx.save();
-  if (blurPx > 0) {
-    ctx.filter = `blur(${blurPx}px)`;
+  if (featherPx < 1) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    return canvas;
   }
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
 
+  const innerR = Math.max(0, r - featherPx);
+  const outerR = r + featherPx * 0.15;
+  const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.65, 'rgba(255, 255, 255, 0.55)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+  ctx.fill();
   return canvas;
 }
 
