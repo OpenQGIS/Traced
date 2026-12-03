@@ -1059,11 +1059,10 @@ export function App() {
 
         <div className="export-group">
           <button
-            className="save-btn secondary"
+            className="save-btn secondary icon-btn"
             disabled={undoStack.length === 0}
             onClick={handleUndo}
             title="撤回上一步 (Ctrl+Z)"
-            style={{ padding: '0 9px' }}
           >
             <Undo2 size={14} />
           </button>

@@ -385,27 +385,35 @@ body,
   cursor: not-allowed;
 }
 
+.save-btn.icon-btn {
+  padding: 0 9px;
+  justify-content: center;
+}
+
 @media (max-width: 640px) {
   .mobile-topbar {
-    padding: 0 8px;
-    gap: 5px;
+    padding: 0 6px;
+    gap: 4px;
   }
 
   .brand-name-btn {
-    font-size: 17px;
+    font-size: 15px;
   }
 
   .subapp-pill {
-    padding: 4px 8px;
-    font-size: 11.5px;
+    padding: 4px 7px;
+    font-size: 11px;
   }
 
   .export-group {
     gap: 4px;
   }
 
-  .save-btn {
-    padding: 0 9px;
+  .save-btn,
+  .save-btn.icon-btn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
     justify-content: center;
   }
 
