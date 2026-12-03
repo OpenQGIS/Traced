@@ -1,5 +1,6 @@
 import type { StudioState } from '../types/studio';
 import type { ProjectedCallout } from '../components/KmlPure3DStage';
+import { buildStatEntries } from '../components/OutdoorStatsHUD';
 import { renderBlendMaskCanvas } from './polygonMask';
 import { computeCoverSourceRect, getTargetAspect } from './cropMath';
 
@@ -215,88 +216,84 @@ function drawOutdoorStatsHud(
   s: number
 ): void {
   const { stats, kml } = state;
-  const factor = state.subApp === 'kml' && stats.dynamicWithTrack && kml.loaded ? Math.max(0.05, kml.progress) : 1;
-
-  const scaleNum = (val: string, decimals: number) => {
-    const n = parseFloat(val);
-    if (!Number.isFinite(n)) return val || '--';
-    return (n * factor).toFixed(decimals);
-  };
-
-  const entries: Array<{ label: string; value: string; unit: string }> = [];
-  if (stats.visibleFields.distance && stats.distanceKm) {
-    entries.push({ label: 'DISTANCE', value: scaleNum(stats.distanceKm, 2), unit: 'KM' });
-  }
-  if (stats.visibleFields.elevGain && stats.elevGainM) {
-    entries.push({ label: 'ELEV GAIN', value: `↑${scaleNum(stats.elevGainM, 0)}`, unit: 'M' });
-  }
-  if (stats.visibleFields.avgSpeed && stats.avgSpeedKmh) {
-    entries.push({ label: 'AVG SPEED', value: stats.avgSpeedKmh, unit: 'KM/H' });
-  }
-  if (stats.visibleFields.duration && stats.duration) {
-    entries.push({ label: 'DURATION', value: stats.duration, unit: '' });
-  }
-  if (stats.visibleFields.maxEle && stats.maxEleM) {
-    entries.push({ label: 'MAX ELEV', value: stats.maxEleM, unit: 'M' });
-  }
-
+  const { metaLine, items: entries } = buildStatEntries(state.subApp, stats, kml);
   if (entries.length === 0) return;
 
   const isLight = state.hud.textColor === 'light';
   const ink = isLight ? '#FFFFFF' : '#11161D';
   const inkMuted = isLight ? 'rgba(255,255,255,0.68)' : 'rgba(17,22,29,0.62)';
   const pad = Math.round(44 * s);
+  const isDetailed = stats.density === 'detailed';
 
   ctx.save();
 
   if (stats.template === 'film-strip') {
     const barY = H - pad - Math.round(24 * s);
+    if (isDetailed && metaLine) {
+      ctx.fillStyle = inkMuted;
+      ctx.font = `500 ${Math.round(12 * s)}px "JetBrains Mono", "PingFang SC", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(metaLine, W / 2, barY - Math.round(20 * s));
+    }
+
     ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.28)' : 'rgba(17,22,29,0.25)';
     ctx.lineWidth = Math.max(1, s);
     ctx.beginPath();
-    ctx.moveTo(pad, barY - Math.round(14 * s));
-    ctx.lineTo(W - pad, barY - Math.round(14 * s));
+    ctx.moveTo(pad, barY - Math.round(12 * s));
+    ctx.lineTo(W - pad, barY - Math.round(12 * s));
     ctx.stroke();
 
-    const text = entries.map((e) => `${e.value}${e.unit ? ' ' + e.unit : ''}`).join('   ·   ');
+    const text = entries.map((e) => `${e.value}${e.unit ? ' ' + e.unit.toUpperCase() : ''}`).join('  ·  ');
     ctx.fillStyle = ink;
-    ctx.font = `500 ${Math.round(15 * s)}px "JetBrains Mono", monospace`;
+    ctx.font = `500 ${Math.round((isDetailed ? 13 : 15) * s)}px "JetBrains Mono", monospace`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ctx.fillText(text, W / 2, barY + Math.round(6 * s));
+    ctx.fillText(text, W / 2, barY + Math.round(8 * s));
   } else if (stats.template === 'editorial-grid') {
-    const colW = Math.round(140 * s);
-    const totalW = Math.min(W - pad * 2, entries.length * colW);
+    const cols = isDetailed ? Math.min(4, Math.ceil(entries.length / 2)) : entries.length;
+    const rows = Math.ceil(entries.length / cols);
+    const colW = Math.min(Math.round(150 * s), (W - pad * 2) / cols);
+    const rowH = Math.round(54 * s);
+    const totalW = cols * colW;
     const startX = (W - totalW) / 2;
-    const baseY = H - pad - Math.round(12 * s);
+    const topY = H - pad - rows * rowH;
+
+    if (isDetailed && metaLine) {
+      ctx.fillStyle = inkMuted;
+      ctx.font = `500 ${Math.round(12 * s)}px "JetBrains Mono", "PingFang SC", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(metaLine, W / 2, topY - Math.round(10 * s));
+    }
 
     entries.forEach((e, idx) => {
-      const x = startX + idx * (totalW / entries.length);
-      ctx.textAlign = 'left';
+      const r = Math.floor(idx / cols);
+      const c = idx % cols;
+      const x = startX + c * colW + colW * 0.5;
+      const y = topY + r * rowH + Math.round(38 * s);
+      ctx.textAlign = 'center';
       ctx.fillStyle = inkMuted;
-      ctx.font = `500 ${Math.round(10 * s)}px "JetBrains Mono", monospace`;
+      ctx.font = `500 ${Math.round(11 * s)}px "Inter", "PingFang SC", sans-serif`;
       ctx.textBaseline = 'bottom';
-      ctx.fillText(e.label, x, baseY - Math.round(24 * s));
+      ctx.fillText(e.label, x, y - Math.round(22 * s));
 
       ctx.fillStyle = ink;
-      ctx.font = `600 ${Math.round(20 * s)}px "JetBrains Mono", monospace`;
-      ctx.fillText(`${e.value}`, x, baseY);
-
-      if (e.unit) {
-        const vw = ctx.measureText(e.value).width;
-        ctx.fillStyle = inkMuted;
-        ctx.font = `500 ${Math.round(11 * s)}px "JetBrains Mono", monospace`;
-        ctx.fillText(` ${e.unit}`, x + vw, baseY - Math.round(2 * s));
-      }
+      ctx.font = `600 ${Math.round(19 * s)}px "JetBrains Mono", monospace`;
+      ctx.fillText(`${e.value}${e.unit ? ' ' + e.unit : ''}`, x, y);
     });
   } else {
-    const pillH = Math.round(64 * s);
-    const itemW = Math.round(122 * s);
-    const pillW = Math.min(W - pad * 2, entries.length * itemW + Math.round(32 * s));
+    const cols = isDetailed ? Math.min(4, Math.ceil(entries.length / 2)) : entries.length;
+    const rows = Math.ceil(entries.length / cols);
+    const metaH = isDetailed && metaLine ? Math.round(24 * s) : 0;
+    const rowH = Math.round(52 * s);
+    const pillH = Math.round(20 * s) + metaH + rows * rowH;
+    const itemW = Math.round(126 * s);
+    const pillW = Math.min(W - pad * 2, cols * itemW + Math.round(32 * s));
     const px = (W - pillW) / 2;
     const py = H - pad - pillH;
 
-    ctx.fillStyle = isLight ? 'rgba(15, 19, 26, 0.58)' : 'rgba(255, 255, 255, 0.72)';
+    ctx.fillStyle = isLight ? 'rgba(15, 19, 26, 0.58)' : 'rgba(255, 255, 255, 0.76)';
     ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.22)' : 'rgba(17,22,29,0.16)';
     ctx.lineWidth = Math.max(1, s);
 
@@ -305,18 +302,29 @@ function drawOutdoorStatsHud(
     ctx.fill();
     ctx.stroke();
 
-    const stepW = (pillW - Math.round(28 * s)) / entries.length;
-    entries.forEach((e, idx) => {
-      const cx = px + Math.round(14 * s) + stepW * idx + stepW / 2;
+    if (isDetailed && metaLine) {
       ctx.textAlign = 'center';
       ctx.fillStyle = inkMuted;
-      ctx.font = `500 ${Math.round(9.5 * s)}px "JetBrains Mono", monospace`;
+      ctx.font = `500 ${Math.round(11 * s)}px "JetBrains Mono", "PingFang SC", sans-serif`;
       ctx.textBaseline = 'top';
-      ctx.fillText(e.label, cx, py + Math.round(12 * s));
+      ctx.fillText(metaLine, W / 2, py + Math.round(10 * s));
+    }
+
+    const stepW = (pillW - Math.round(28 * s)) / cols;
+    entries.forEach((e, idx) => {
+      const r = Math.floor(idx / cols);
+      const c = idx % cols;
+      const cx = px + Math.round(14 * s) + stepW * c + stepW / 2;
+      const ry = py + Math.round(12 * s) + metaH + r * rowH;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = inkMuted;
+      ctx.font = `500 ${Math.round(10 * s)}px "Inter", "PingFang SC", sans-serif`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(e.label, cx, ry);
 
       ctx.fillStyle = ink;
       ctx.font = `600 ${Math.round(16 * s)}px "JetBrains Mono", monospace`;
-      ctx.fillText(`${e.value}${e.unit ? ' ' + e.unit : ''}`, cx, py + Math.round(30 * s));
+      ctx.fillText(`${e.value}${e.unit ? ' ' + e.unit : ''}`, cx, ry + Math.round(17 * s));
     });
   }
 

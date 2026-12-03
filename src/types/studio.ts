@@ -6,6 +6,7 @@ export type ToolMode = 'pan' | 'polygon';
 export type KmlColorMode = 'solid' | 'elevation';
 export type CameraAnimMode = 'grow' | 'orbit' | 'grow-orbit';
 export type StatsTemplate = 'film-strip' | 'editorial-grid' | 'glass-hud';
+export type StatsDensity = 'simple' | 'detailed';
 export type StatsPosition = 'bottom' | 'bottom-left' | 'bottom-right';
 export type CropAspect = 'original' | '3:4' | '9:16' | '1:1' | '4:3';
 export type AnchorPosition =
@@ -159,15 +160,22 @@ export interface OutdoorStatsFields {
 export interface OutdoorStatsState {
   enabled: boolean;
   template: StatsTemplate;
+  density: StatsDensity;
   position: StatsPosition;
   dynamicWithTrack: boolean;
   distanceKm: string;
   elevGainM: string;
   elevLossM: string;
   avgSpeedKmh: string;
+  maxSpeedKmh: string;
+  avgPace: string;
   duration: string;
   maxEleM: string;
   minEleM: string;
+  calories: string;
+  steps: string;
+  activityType: string;
+  weather: string;
   date: string;
   routeName: string;
   visibleFields: OutdoorStatsFields;

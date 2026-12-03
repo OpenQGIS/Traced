@@ -33,16 +33,21 @@ async function preprocessScreenshot(file: File | Blob): Promise<HTMLCanvasElemen
     const imgData = ctx.getImageData(0, 0, w, h);
     const data = imgData.data;
 
-    // Estimate average luminance to detect dark-mode screenshots
+    // Estimate average luminance in lower 60% (where activity summary card sits on 行者 / 两步路)
     let lumSum = 0;
-    const pixelCount = data.length / 4;
-    for (let i = 0; i < data.length; i += 4) {
-      lumSum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+    let sampleCount = 0;
+    const startRow = Math.floor(h * 0.4);
+    for (let y = startRow; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        lumSum += 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+        sampleCount++;
+      }
     }
-    const isDarkTheme = lumSum / pixelCount < 115;
+    const isDarkTheme = sampleCount > 0 && lumSum / sampleCount < 118;
 
-    // Grayscale + contrast boost (+ invert if dark mode so Tesseract sees dark ink on light bg)
-    const contrast = 1.45;
+    // Grayscale + strong contrast boost (+ invert if dark mode so muted gray labels read crisply)
+    const contrast = isDarkTheme ? 1.68 : 1.45;
     for (let i = 0; i < data.length; i += 4) {
       let gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
       if (isDarkTheme) gray = 255 - gray;

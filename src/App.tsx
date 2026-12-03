@@ -53,6 +53,7 @@ interface PersistedPrefs {
   titlePosition?: AnchorPosition;
   watermark?: WatermarkState;
   statsTemplate?: OutdoorStatsState['template'];
+  statsDensity?: OutdoorStatsState['density'];
   distanceKm?: string;
   elevGainM?: string;
   avgSpeedKmh?: string;
@@ -149,15 +150,22 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
     stats: {
       enabled: initialSubApp === 'stats',
       template: prefs.statsTemplate ?? 'glass-hud',
+      density: prefs.statsDensity ?? 'simple',
       position: 'bottom',
       dynamicWithTrack: true,
       distanceKm: prefs.distanceKm ?? '12.68',
       elevGainM: prefs.elevGainM ?? '865',
       elevLossM: '842',
       avgSpeedKmh: prefs.avgSpeedKmh ?? '3.4',
+      maxSpeedKmh: '',
+      avgPace: "17'38\"",
       duration: prefs.duration ?? '03:45:12',
       maxEleM: '1420',
       minEleM: '580',
+      calories: '876',
+      steps: '16420',
+      activityType: '徒步',
+      weather: '',
       date: '',
       routeName: '',
       visibleFields: {
@@ -499,6 +507,7 @@ export function App() {
           ? state.hud.watermark
           : { ...state.hud.watermark, src: '' },
       statsTemplate: state.stats.template,
+      statsDensity: state.stats.density,
       distanceKm: state.stats.distanceKm,
       elevGainM: state.stats.elevGainM,
       avgSpeedKmh: state.stats.avgSpeedKmh,
@@ -522,6 +531,7 @@ export function App() {
     state.hud.titlePosition,
     state.hud.watermark,
     state.stats.template,
+    state.stats.density,
     state.stats.distanceKm,
     state.stats.elevGainM,
     state.stats.avgSpeedKmh,
@@ -711,6 +721,14 @@ export function App() {
         const metrics = await recognize2BuluScreenshot(file, (progress, message) => {
           setOcrStatus({ running: true, progress, message });
         });
+        const extraCount = [
+          metrics.avgPace,
+          metrics.maxSpeedKmh,
+          metrics.calories,
+          metrics.steps,
+          metrics.maxEleM,
+          metrics.elevLossM,
+        ].filter(Boolean).length;
         setState((prev) => ({
           ...prev,
           stats: {
@@ -720,11 +738,23 @@ export function App() {
             elevGainM: metrics.elevGainM ?? prev.stats.elevGainM,
             elevLossM: metrics.elevLossM ?? prev.stats.elevLossM,
             avgSpeedKmh: metrics.avgSpeedKmh ?? prev.stats.avgSpeedKmh,
+            maxSpeedKmh: metrics.maxSpeedKmh ?? '',
+            avgPace: metrics.avgPace ?? '',
             duration: metrics.duration ?? prev.stats.duration,
             maxEleM: metrics.maxEleM ?? prev.stats.maxEleM,
+            minEleM: metrics.minEleM ?? prev.stats.minEleM,
+            calories: metrics.calories ?? '',
+            steps: metrics.steps ?? '',
+            activityType: metrics.activityType ?? prev.stats.activityType,
+            weather: metrics.weather ?? '',
+            date: metrics.date ?? prev.stats.date,
           },
         }));
-        showToast('运动数据已提取，可点下方数字微调');
+        showToast(
+          extraCount >= 2
+            ? '已提取完整运动数据（可在样式切换「详细」展示）'
+            : '运动数据已提取，可点「数值」微调'
+        );
       } catch (err) {
         showToast(err instanceof Error ? err.message : 'OCR 识别失败');
       } finally {

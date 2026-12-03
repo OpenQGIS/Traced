@@ -117,7 +117,6 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   onLoadDemoKml,
   onUpload2Bulu,
   onSwitchMapMode,
-  onToggleMap3D,
   onRecenterPin,
   onChangeLabelLang,
   onSelectGeocode,
@@ -130,6 +129,8 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<GeocodeResult[]>([]);
+  const [showMapSearch, setShowMapSearch] = useState(false);
+  const [mapSliderKey, setMapSliderKey] = useState<'opacity' | 'pitch'>('opacity');
 
   const photoInputRef = useRef<HTMLInputElement>(null);
   const kmlInputRef = useRef<HTMLInputElement>(null);
@@ -286,40 +287,47 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               </div>
             )}
 
-            {/* SHEET: MAP STYLE & SEARCH */}
+            {/* SHEET: MAP STYLE & SEARCH (3-row compact layout) */}
             {activeSheet === 'map' && (
               <div className="simple-card">
-                <form onSubmit={handleSearch} className="inline-form">
-                  <input
-                    className="input"
-                    placeholder="搜城市 / 景点定位（如 成都 / 洞爷湖）"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                  <button className="btn-compact" type="submit" disabled={searching}>
-                    <Search size={13} />
-                    定位
-                  </button>
-                </form>
-                {results.length > 0 && (
-                  <div className="search-results">
-                    {results.slice(0, 3).map((r, i) => (
-                      <button
-                        key={`${r.lng}-${r.lat}-${i}`}
-                        className="search-result-item"
-                        onClick={() => {
-                          onSelectGeocode(r);
-                          setResults([]);
-                        }}
-                      >
-                        <span>{r.shortName}</span>
-                        <span className="search-result-sub">{r.displayName}</span>
+                {showMapSearch && (
+                  <>
+                    <form onSubmit={handleSearch} className="inline-form">
+                      <input
+                        className="input"
+                        autoFocus
+                        placeholder="搜城市 / 景点定位（如 成都 / 洞爷湖）"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                      />
+                      <button className="btn-compact" type="submit" disabled={searching}>
+                        <Search size={13} />
+                        定位
                       </button>
-                    ))}
-                  </div>
+                    </form>
+                    {results.length > 0 && (
+                      <div className="search-results">
+                        {results.slice(0, 3).map((r, i) => (
+                          <button
+                            key={`${r.lng}-${r.lat}-${i}`}
+                            className="search-result-item"
+                            onClick={() => {
+                              onSelectGeocode(r);
+                              setResults([]);
+                              setShowMapSearch(false);
+                            }}
+                          >
+                            <span>{r.shortName}</span>
+                            <span className="search-result-sub">{r.displayName}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
 
-                <div className="setting-row">
+                {/* Row 1: Style + Language + Quick Icons */}
+                <div className="setting-row" style={{ flexWrap: 'wrap', gap: 6 }}>
                   <div className="seg-switch">
                     <button
                       className={`seg-opt ${state.map.mode === 'city' ? 'active' : ''}`}
@@ -331,20 +339,38 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                       className={`seg-opt ${state.map.mode === 'terrain' ? 'active' : ''}`}
                       onClick={() => onSwitchMapMode('terrain')}
                     >
-                      自然等高线
+                      等高线
                     </button>
                   </div>
 
-                  <label className="check-toggle">
-                    <input
-                      type="checkbox"
-                      checked={state.map.pitch > 5}
-                      onChange={onToggleMap3D}
-                    />
-                    <span>3D</span>
-                  </label>
+                  <div className="seg-switch">
+                    {(
+                      [
+                        ['zh', '中'],
+                        ['bilingual', '双'],
+                        ['en', 'EN'],
+                      ] as const
+                    ).map(([lang, label]) => (
+                      <button
+                        key={lang}
+                        className={`seg-opt ${state.map.labelLang === lang ? 'active' : ''}`}
+                        style={{ padding: '0 8px' }}
+                        onClick={() => onChangeLabelLang(lang)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
 
-                  <div style={{ display: 'flex', gap: 4 }}>
+                  <div style={{ display: 'flex', gap: 4, marginLeft: 'auto' }}>
+                    <button
+                      className={`pill-btn icon-only ${showMapSearch ? 'active' : ''}`}
+                      style={{ height: 28, flex: '0 0 30px' }}
+                      title="搜索城市或景点"
+                      onClick={() => setShowMapSearch((v) => !v)}
+                    >
+                      <Search size={14} />
+                    </button>
                     <button
                       className="pill-btn icon-only"
                       style={{ height: 28, flex: '0 0 30px' }}
@@ -368,7 +394,42 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   </div>
                 </div>
 
-                {(state.map.pitch > 5 || state.map.terrain3D) && (
+                {/* Row 2: Shared slider parameter selector */}
+                <div className="setting-row">
+                  <div className="seg-switch" style={{ width: '100%' }}>
+                    <button
+                      className={`seg-opt ${mapSliderKey === 'opacity' ? 'active' : ''}`}
+                      style={{ flex: 1 }}
+                      onClick={() => setMapSliderKey('opacity')}
+                    >
+                      透明度 {Math.round(state.blend.opacity * 100)}%
+                    </button>
+                    <button
+                      className={`seg-opt ${mapSliderKey === 'pitch' ? 'active' : ''}`}
+                      style={{ flex: 1 }}
+                      onClick={() => setMapSliderKey('pitch')}
+                    >
+                      3D俯仰 {state.map.pitch > 0 ? `${Math.round(state.map.pitch)}°` : '2D'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Row 3: Single shared range slider */}
+                {mapSliderKey === 'opacity' ? (
+                  <div className="slider-row">
+                    <span>透明度</span>
+                    <input
+                      type="range"
+                      className="range-input"
+                      min={0.2}
+                      max={1}
+                      step={0.02}
+                      value={state.blend.opacity}
+                      onChange={(e) => onUpdateBlend({ opacity: parseFloat(e.target.value) })}
+                    />
+                    <span className="val-mono">{Math.round(state.blend.opacity * 100)}%</span>
+                  </div>
+                ) : (
                   <div className="slider-row">
                     <span>3D俯仰</span>
                     <input
@@ -380,58 +441,11 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                       value={state.map.pitch}
                       onChange={(e) => onCameraSlider({ pitch: parseFloat(e.target.value) })}
                     />
-                    <span className="val-mono">{Math.round(state.map.pitch)}°</span>
+                    <span className="val-mono">
+                      {state.map.pitch > 0 ? `${Math.round(state.map.pitch)}°` : '0°'}
+                    </span>
                   </div>
                 )}
-
-                <div className="setting-row">
-                  <span className="setting-label">地名标注</span>
-                  <div className="seg-switch">
-                    {(
-                      [
-                        ['zh', '中文'],
-                        ['bilingual', '双语'],
-                        ['en', 'EN'],
-                      ] as const
-                    ).map(([lang, label]) => (
-                      <button
-                        key={lang}
-                        className={`seg-opt ${state.map.labelLang === lang ? 'active' : ''}`}
-                        onClick={() => onChangeLabelLang(lang)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="slider-row">
-                  <span>透明度</span>
-                  <input
-                    type="range"
-                    className="range-input"
-                    min={0.2}
-                    max={1}
-                    step={0.02}
-                    value={state.blend.opacity}
-                    onChange={(e) => onUpdateBlend({ opacity: parseFloat(e.target.value) })}
-                  />
-                  <span className="val-mono">{Math.round(state.blend.opacity * 100)}%</span>
-                </div>
-
-                <div className="slider-row">
-                  <span>羽化</span>
-                  <input
-                    type="range"
-                    className="range-input"
-                    min={0}
-                    max={0.5}
-                    step={0.02}
-                    value={state.blend.featherSize}
-                    onChange={(e) => onUpdateBlend({ featherSize: parseFloat(e.target.value) })}
-                  />
-                  <span className="val-mono">{Math.round(state.blend.featherSize * 100)}%</span>
-                </div>
               </div>
             )}
 
@@ -910,6 +924,24 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                     {state.hud.textColor === 'light' ? <Sun size={15} /> : <Moon size={15} />}
                   </button>
                 </div>
+
+                <div className="setting-row">
+                  <span className="setting-label">信息主题</span>
+                  <div className="seg-switch">
+                    <button
+                      className={`seg-opt ${state.stats.density === 'simple' ? 'active' : ''}`}
+                      onClick={() => onUpdateStats({ density: 'simple', enabled: true })}
+                    >
+                      简易（4项）
+                    </button>
+                    <button
+                      className={`seg-opt ${state.stats.density === 'detailed' ? 'active' : ''}`}
+                      onClick={() => onUpdateStats({ density: 'detailed', enabled: true })}
+                    >
+                      详细（全指标）
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -950,6 +982,78 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                     />
                   </label>
                 </div>
+
+                {state.stats.density === 'detailed' && (
+                  <>
+                    <div className="grid-4-compact">
+                      <label className="mini-field">
+                        <span>配速</span>
+                        <input
+                          className="input"
+                          placeholder="34'23&quot;"
+                          value={state.stats.avgPace}
+                          onChange={(e) => onUpdateStats({ avgPace: e.target.value })}
+                        />
+                      </label>
+                      <label className="mini-field">
+                        <span>极速 km/h</span>
+                        <input
+                          className="input"
+                          placeholder="38.6"
+                          value={state.stats.maxSpeedKmh}
+                          onChange={(e) => onUpdateStats({ maxSpeedKmh: e.target.value })}
+                        />
+                      </label>
+                      <label className="mini-field">
+                        <span>热量 kcal</span>
+                        <input
+                          className="input"
+                          placeholder="876"
+                          value={state.stats.calories}
+                          onChange={(e) => onUpdateStats({ calories: e.target.value })}
+                        />
+                      </label>
+                      <label className="mini-field">
+                        <span>最高海拔 m</span>
+                        <input
+                          className="input"
+                          placeholder="1420"
+                          value={state.stats.maxEleM}
+                          onChange={(e) => onUpdateStats({ maxEleM: e.target.value })}
+                        />
+                      </label>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr 1fr', gap: 6 }}>
+                      <label className="mini-field">
+                        <span>运动类型</span>
+                        <input
+                          className="input"
+                          placeholder="徒步 / 骑行"
+                          value={state.stats.activityType}
+                          onChange={(e) => onUpdateStats({ activityType: e.target.value })}
+                        />
+                      </label>
+                      <label className="mini-field">
+                        <span>日期</span>
+                        <input
+                          className="input"
+                          placeholder="2026.08.08"
+                          value={state.stats.date}
+                          onChange={(e) => onUpdateStats({ date: e.target.value })}
+                        />
+                      </label>
+                      <label className="mini-field">
+                        <span>天气</span>
+                        <input
+                          className="input"
+                          placeholder="30°C 60%"
+                          value={state.stats.weather}
+                          onChange={(e) => onUpdateStats({ weather: e.target.value })}
+                        />
+                      </label>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
