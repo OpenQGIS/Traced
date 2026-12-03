@@ -169,6 +169,8 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
       position: 'bottom',
       dynamicWithTrack: true,
       showTrack2D: false,
+      showElevProfile: false,
+      showContours: false,
       track2DColorMode: 'solid',
       track2DScale: 0.92,
       track2DOffsetX: 0,
@@ -1284,6 +1286,12 @@ export function App() {
               stats: { ...prev.stats, track2DOffsetX, track2DOffsetY },
             }))
           }
+          onStatsTrack2DScale={(track2DScale) =>
+            setState((prev) => ({
+              ...prev,
+              stats: { ...prev.stats, track2DScale },
+            }))
+          }
           onTapTitle={() => handleSelectSheet('text')}
           onTapMap={() => {
             if (activeSheet !== 'boundary') {
@@ -1345,9 +1353,12 @@ export function App() {
           onUpdateKml={(patch: Partial<KmlState>) =>
             setState((prev) => ({ ...prev, kml: { ...prev.kml, ...patch } }))
           }
-          onUpdateStats={(patch: Partial<OutdoorStatsState>) =>
-            setState((prev) => ({ ...prev, stats: { ...prev.stats, ...patch } }))
-          }
+          onUpdateStats={(patch: Partial<OutdoorStatsState>) => {
+            if (patch.showContours && !state.stats.showContours && state.kml.bounds) {
+              issueCameraCommand({ type: 'fitBounds', bounds: state.kml.bounds, pitch: 0 });
+            }
+            setState((prev) => ({ ...prev, stats: { ...prev.stats, ...patch } }));
+          }}
           onUpdateHud={(patch: Partial<CartoHudState>) =>
             setState((prev) => ({ ...prev, hud: { ...prev.hud, ...patch } }))
           }

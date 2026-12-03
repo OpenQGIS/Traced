@@ -142,9 +142,11 @@ export async function exportStillPoster(options: {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('无法创建导出画布');
 
+  const needsMapCanvas =
+    state.subApp === 'map' || (state.subApp === 'stats' && state.stats.showContours);
   let prevPixelRatio: number | null = null;
   try {
-    if (mapInstance && state.subApp === 'map') {
+    if (mapInstance && needsMapCanvas) {
       prevPixelRatio = mapInstance.getPixelRatio();
       const container = mapInstance.getContainer();
       const cssW = Math.max(1, container.clientWidth);
@@ -163,7 +165,7 @@ export async function exportStillPoster(options: {
     renderCompositeFrame(ctx, {
       state,
       photoImage: img,
-      mapCanvas: state.subApp === 'map' ? mapInstance?.getCanvas() ?? null : null,
+      mapCanvas: needsMapCanvas ? mapInstance?.getCanvas() ?? null : null,
       kml3dCanvas: state.subApp === 'kml' ? kmlPure3D?.getCanvas() ?? null : null,
       kmlCallouts: state.subApp === 'kml' ? kmlPure3D?.getCallouts() ?? [] : [],
       watermarkImage: watermarkImg,

@@ -1,7 +1,7 @@
 import type { StudioState } from '../types/studio';
 import type { ProjectedCallout } from '../components/KmlPure3DStage';
 import { buildStatEntries } from '../components/OutdoorStatsHUD';
-import { drawStatsTrack2D } from '../components/StatsTrack2D';
+import { drawStatsElevProfile, drawStatsTrack2D } from '../components/StatsTrack2D';
 import { renderBlendMaskCanvas } from './polygonMask';
 import { computeCoverSourceRect, getTargetAspect } from './cropMath';
 
@@ -243,7 +243,13 @@ export function renderCompositeFrame(
     ctx.restore();
   }
 
-  // 3C. Minimalist 2D Planar Trajectory Overlay for #/stats
+  // 3C. Optional lazy contours + 2D Planar Trajectory & Elevation Profile for #/stats
+  if (state.subApp === 'stats' && state.stats.showContours && mapCanvas && mapCanvas.width > 0 && mapCanvas.height > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.78;
+    ctx.drawImage(mapCanvas, 0, 0, W, H);
+    ctx.restore();
+  }
   if (state.subApp === 'stats' && state.kml.loaded && state.stats.showTrack2D) {
     drawStatsTrack2D(ctx, state.kml.points, W, H, {
       colorMode: state.stats.track2DColorMode,
@@ -252,6 +258,16 @@ export function renderCompositeFrame(
       offsetX: state.stats.track2DOffsetX,
       offsetY: state.stats.track2DOffsetY,
     });
+  }
+  if (state.subApp === 'stats' && state.kml.loaded && state.stats.showElevProfile) {
+    drawStatsElevProfile(
+      ctx,
+      state.kml.points,
+      W,
+      H,
+      state.hud.textColor,
+      state.stats.track2DColorMode
+    );
   }
 
   // 4. Outdoor Stats HUD (respects master toggle state.stats.enabled)

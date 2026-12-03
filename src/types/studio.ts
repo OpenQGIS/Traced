@@ -178,6 +178,8 @@ export interface OutdoorStatsState {
   position: StatsPosition;
   dynamicWithTrack: boolean;
   showTrack2D: boolean;
+  showElevProfile: boolean;
+  showContours: boolean;
   track2DColorMode: KmlColorMode;
   track2DScale: number;
   track2DOffsetX: number;

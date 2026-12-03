@@ -1103,9 +1103,18 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   </div>
                 </div>
 
-                {state.kml.loaded && (
-                  <>
-                    <div className="setting-row">
+                <div className="setting-row" style={{ flexWrap: 'wrap', gap: '8px 12px' }}>
+                  <label className="check-toggle">
+                    <input
+                      type="checkbox"
+                      checked={state.stats.showContours}
+                      onChange={(e) => onUpdateStats({ showContours: e.target.checked })}
+                    />
+                    <span>地理等高线</span>
+                  </label>
+
+                  {state.kml.loaded && (
+                    <>
                       <label className="check-toggle">
                         <input
                           type="checkbox"
@@ -1115,42 +1124,54 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                         <span>2D 轨迹</span>
                       </label>
 
-                      {state.stats.showTrack2D && (
-                        <div className="seg-switch">
-                          <button
-                            className={`seg-opt ${state.stats.track2DColorMode === 'solid' ? 'active' : ''}`}
-                            onClick={() => onUpdateStats({ track2DColorMode: 'solid' })}
-                          >
-                            纯白
-                          </button>
-                          <button
-                            className={`seg-opt ${state.stats.track2DColorMode === 'elevation' ? 'active' : ''}`}
-                            onClick={() => onUpdateStats({ track2DColorMode: 'elevation' })}
-                          >
-                            渐变
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {state.stats.showTrack2D && (
-                      <div className="slider-row">
-                        <span>轨迹大小</span>
+                      <label className="check-toggle">
                         <input
-                          type="range"
-                          className="range-input"
-                          min={0.45}
-                          max={1.5}
-                          step={0.05}
-                          value={state.stats.track2DScale}
-                          onChange={(e) =>
-                            onUpdateStats({ track2DScale: parseFloat(e.target.value) })
-                          }
+                          type="checkbox"
+                          checked={state.stats.showElevProfile}
+                          onChange={(e) => onUpdateStats({ showElevProfile: e.target.checked })}
                         />
-                        <span className="val-mono">{state.stats.track2DScale.toFixed(2)}x</span>
-                      </div>
-                    )}
-                  </>
+                        <span>海拔剖面</span>
+                      </label>
+                    </>
+                  )}
+                </div>
+
+                {state.kml.loaded && (state.stats.showTrack2D || state.stats.showElevProfile) && (
+                  <div className="setting-row">
+                    <span className="setting-label">线条色</span>
+                    <div className="seg-switch">
+                      <button
+                        className={`seg-opt ${state.stats.track2DColorMode === 'solid' ? 'active' : ''}`}
+                        onClick={() => onUpdateStats({ track2DColorMode: 'solid' })}
+                      >
+                        纯白
+                      </button>
+                      <button
+                        className={`seg-opt ${state.stats.track2DColorMode === 'elevation' ? 'active' : ''}`}
+                        onClick={() => onUpdateStats({ track2DColorMode: 'elevation' })}
+                      >
+                        海拔渐变
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {state.kml.loaded && state.stats.showTrack2D && (
+                  <div className="slider-row">
+                    <span>轨迹大小</span>
+                    <input
+                      type="range"
+                      className="range-input"
+                      min={0.4}
+                      max={1.55}
+                      step={0.05}
+                      value={state.stats.track2DScale}
+                      onChange={(e) =>
+                        onUpdateStats({ track2DScale: parseFloat(e.target.value) })
+                      }
+                    />
+                    <span className="val-mono">{state.stats.track2DScale.toFixed(2)}x</span>
+                  </div>
                 )}
               </div>
             )}

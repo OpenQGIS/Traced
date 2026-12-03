@@ -70,6 +70,7 @@ interface PhotoStageProps {
   onKmlMove: (offsetX: number, offsetY: number) => void;
   onKmlScale: (scale: number) => void;
   onStatsTrack2DMove?: (offsetX: number, offsetY: number) => void;
+  onStatsTrack2DScale?: (scale: number) => void;
   onTapTitle?: () => void;
   onTapMap?: () => void;
   onTapStats?: () => void;
@@ -91,6 +92,7 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
   onKmlMove,
   onKmlScale,
   onStatsTrack2DMove,
+  onStatsTrack2DScale,
   onTapTitle,
   onTapMap,
   onTapStats,
@@ -102,7 +104,29 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
   const tapStartRef = useRef<{ x: number; y: number } | null>(null);
   const [stageSize, setStageSize] = useState({ width: 320, height: 426 });
   const showMap = state.subApp === 'map';
+  const showStatsContours = state.subApp === 'stats' && state.stats.showContours;
+  const showMapLayer = showMap || showStatsContours;
   const showPureKml = state.subApp === 'kml';
+
+  const effectiveMapState = useMemo(() => {
+    if (!showStatsContours) return state.map;
+    return {
+      ...state.map,
+      mode: 'terrain' as const,
+      labelLang: 'off' as const,
+      showPin: false,
+      roadsOpacity: 0,
+      contoursOpacity: 0.82,
+      layers: {
+        roads: false,
+        water: false,
+        parks: false,
+        contours: true,
+        railway: false,
+        labels: false,
+      },
+    };
+  }, [showStatsContours, state.map]);
 
   useEffect(() => {
     const updateSize = () => {
@@ -239,22 +263,22 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           />
         )}
 
-        {/* 1. MapLibre overlay — sits ABOVE backdrop blur (zIndex 5) so roads/contours/pin stay razor-sharp */}
+        {/* 1. MapLibre overlay — in #/map mode OR when lazy contours are enabled in #/stats */}
         <div
           className="map-layer-host"
           style={{
             inset: 0,
             zIndex: 5,
-            visibility: showMap ? 'visible' : 'hidden',
-            pointerEvents: showMap ? 'auto' : 'none',
-            opacity: showMap ? state.blend.opacity : 0,
-            ...mapMaskStyle,
+            visibility: showMapLayer ? 'visible' : 'hidden',
+            pointerEvents: showMapLayer ? 'auto' : 'none',
+            opacity: showMap ? state.blend.opacity : showStatsContours ? 0.78 : 0,
+            ...(showMap ? mapMaskStyle : {}),
           }}
           onPointerDown={(e) => {
             tapStartRef.current = { x: e.clientX, y: e.clientY };
           }}
           onPointerUp={(e) => {
-            if (!tapStartRef.current || !onTapMap) return;
+            if (!tapStartRef.current || !onTapMap || !showMap) return;
             const dist = Math.hypot(
               e.clientX - tapStartRef.current.x,
               e.clientY - tapStartRef.current.y
@@ -264,11 +288,11 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           }}
         >
           <MapOverlay
-            mapState={state.map}
+            mapState={effectiveMapState}
             kmlState={HIDDEN_KML_FOR_MAP}
             blend={state.blend}
             textColor={state.hud.textColor}
-            interactive={showMap}
+            interactive={showMapLayer}
             cameraCommand={cameraCommand}
             mapInstanceRef={mapInstanceRef}
             kmlLayerRef={kmlLayerRef}
@@ -319,22 +343,25 @@ export const PhotoStage: React.FC<PhotoStageProps> = ({
           onTapWatermark={onTapTitle}
         />
 
-        {/* 4B. Minimalist 2D Planar Trajectory Overlay for #/stats */}
+        {/* 4B. Minimalist 2D Planar Trajectory & Elevation Profile Overlay for #/stats */}
         {state.subApp === 'stats' &&
           state.kml.loaded &&
-          state.stats.showTrack2D &&
+          (state.stats.showTrack2D || state.stats.showElevProfile) &&
           stageSize.width > 10 &&
           stageSize.height > 10 && (
             <StatsTrack2D
               points={state.kml.points}
               width={stageSize.width}
               height={stageSize.height}
+              showTrack2D={state.stats.showTrack2D}
+              showElevProfile={state.stats.showElevProfile}
               colorMode={state.stats.track2DColorMode}
               textColor={state.hud.textColor}
               scale={state.stats.track2DScale}
               offsetX={state.stats.track2DOffsetX}
               offsetY={state.stats.track2DOffsetY}
               onMoveOffset={(ox, oy) => onStatsTrack2DMove?.(ox, oy)}
+              onScaleChange={(s) => onStatsTrack2DScale?.(s)}
               onTapTrack={onTapStats}
             />
           )}
