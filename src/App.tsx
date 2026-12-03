@@ -879,7 +879,7 @@ export function App() {
   }, [issueCameraCommand, showToast, state.map.pinCoord]);
 
   const handleToggleMap3D = useCallback(() => {
-    const turningOn = !(state.map.pitch > 5 || state.map.terrain3D);
+    const turningOn = !(state.map.pitch > 5);
     const nextPitch = turningOn ? 55 : 0;
     setState((prev) => ({
       ...prev,
@@ -887,11 +887,11 @@ export function App() {
         ...prev.map,
         bearing: 0,
         pitch: nextPitch,
-        terrain3D: turningOn && prev.map.mode === 'terrain',
+        terrain3D: false,
       },
     }));
     issueCameraCommand({ type: 'jump', pitch: nextPitch, bearing: 0 });
-  }, [issueCameraCommand, state.map.pitch, state.map.terrain3D]);
+  }, [issueCameraCommand, state.map.pitch]);
 
   const handleExportImage = useCallback(async () => {
     setIsExporting(true);
