@@ -1,0 +1,65 @@
+# Traced (留迹) — AI Agent & Automation Guide
+
+> Live URL: `https://openqgis.github.io/Traced/`
+> Machine-readable Tool Schema: `https://openqgis.github.io/Traced/agent-schema.json`
+> Architecture: 100% pure-frontend, zero-backend, zero-API-key travel photography + vector map / 3D KML trajectory / outdoor stats poster studio.
+
+## Workspaces (Hash Routes)
+
+- `#/map` — Photo + Vector Map & Contour Overlay Poster (auto-reads EXIF GPS & orientation, reverse-geocodes title/subtitle, supports sky/circle/sector/polygon cutout masks)
+- `#/kml` — Photo + Floating 3D KML/GPX Trajectory (crystal glass curtain, elevation coloring, PNG / MP4 / GIF export)
+- `#/stats` — Photo + Outdoor Activity Stats HUD (2D planar track, elevation profile ridge, lazy contour overlay, film-strip / editorial-grid / glass-hud templates)
+
+---
+
+## How AI Agents Should Control Traced (3-Tier Priority)
+
+Pick the highest tier your browser/runtime supports:
+
+### Tier 1 — Standard WebMCP (`navigator.modelContext`)
+Traced automatically registers 14 standard WebMCP tools (`traced_get_state`, `traced_set_mode`, `traced_load_photo`, `traced_rotate_photo`, `traced_set_crop`, `traced_load_kml`, `traced_set_camera`, `traced_set_map_options`, `traced_set_mask`, `traced_set_hud`, `traced_set_kml_options`, `traced_set_stats`, `traced_export_png`, `traced_export_gif`) when `navigator.modelContext.registerTool` is available.
+
+### Tier 2 — Direct JS API (`window.__TRACED_API__`, v0.2.2)
+For Playwright, Puppeteer, Chrome DevTools MCP, or any browser runtime that allows `page.evaluate()`:
+
+```js
+const api = window.__TRACED_API__;
+api.help(); // Inspect all 15 methods
+api.setMode('map');
+await api.loadPhoto(dataUrlOrUrl, 'photo.jpg');
+api.setCamera({ center: [103.2374, 29.7123], zoom: 13.5, pitch: 0 });
+api.setMapOptions({ roadsOpacity: 0.85, contoursOpacity: 0.8, labelLang: 'bilingual', showPin: true });
+api.setMask({ maskType: 'polygon', featherSize: 0.3, backdropBlur: 0 });
+api.setHud({ title: '洪雅县', subtitle: '眉山市 · 四川省', textColor: 'dark', titlePosition: 'top-left', showCoords: true });
+const { dataUrl, filename, width, height } = await api.exportPng({ maxEdge: 2400, format: 'png' });
+```
+
+### Tier 3 — Sandboxed UI-Only Browser Agents (No `page.evaluate`)
+If your browser sandbox blocks `window` JS evaluation, drive the UI directly using stable `data-testid` / `aria-label` selectors:
+
+- Topbar workspace switcher:
+  - `[data-testid="nav-map"]` (`地图`), `[data-testid="nav-kml"]` (`3D轨迹`), `[data-testid="nav-stats"]` (`数据`)
+- Topbar export & undo:
+  - `[data-testid="btn-save"]` (`保存` / `存图`), `[data-testid="btn-export-video"]` (`视频`), `[data-testid="btn-undo"]` (`撤回`)
+- Unified 4-slot bottom dock:
+  - Slot 1 (fixed left): `[data-testid="dock-media"]` (`背景` — upload photo, rotate ±90°, crop aspect)
+  - Slot 2-3 (mode-specific):
+    - `#/map`: `[data-testid="dock-map"]` (`地图`), `[data-testid="dock-boundary"]` (`边界`)
+    - `#/kml`: `[data-testid="dock-kml-track"]` (`轨迹`), `[data-testid="dock-kml-view"]` (`视角`)
+    - `#/stats`: `[data-testid="dock-stats-style"]` (`样式`), `[data-testid="dock-stats-data"]` (`数值`)
+  - Slot 4 (fixed right): `[data-testid="dock-text"]` (`文字` — title, subtitle, caption, coords toggle, ink color toggle, 6-position anchor, logo watermark)
+- Hidden file inputs (trigger via `setInputFiles` or clicking the upload button):
+  - `[data-testid="input-photo"]`, `[data-testid="input-kml"]`, `[data-testid="input-logo"]`
+- Text panel inputs & toggles:
+  - `[data-testid="input-title"]`, `[data-testid="input-subtitle"]`, `[data-testid="input-caption"]`
+  - `[data-testid="toggle-ink-color"]` (switch light/dark text & map lines)
+  - `[data-testid="toggle-show-coords"]` (toggle automatic GPS coordinate line beneath subtitle)
+
+---
+
+## Best Practices & Pitfalls to Avoid
+
+1. **Bright overcast skies**: Traced automatically samples the top 25% of uploaded photos and switches to dark ink (`textColor: 'dark'`) when luminance > 0.65. You can still override it via `setHud({ textColor: 'light' | 'dark' })` or `[data-testid="toggle-ink-color"]`.
+2. **Do not duplicate GPS coordinates in `subtitle`**: In `#/map`, Traced renders the formatted GPS coordinate line automatically beneath `subtitle` when `showCoords` is true.
+3. **Wait for map tiles before `exportPng`**: After `setCamera()` or uploading a geotagged photo, allow ~1–2 seconds for OpenFreeMap vector tiles and Terrarium elevation contours to finish loading.
+4. **Desktop vs Mobile Save**: On desktop viewports (non-touch), clicking `[data-testid="btn-save"]` downloads the PNG file directly with a sanitized `traced-<title>.png` filename.

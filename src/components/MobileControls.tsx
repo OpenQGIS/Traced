@@ -190,6 +190,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       {/* Hidden file inputs */}
       <input
         ref={photoInputRef}
+        data-testid="input-photo"
         type="file"
         accept="image/*"
         hidden
@@ -201,6 +202,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       />
       <input
         ref={kmlInputRef}
+        data-testid="input-kml"
         type="file"
         accept=".kml,.gpx,.geojson,.json"
         hidden
@@ -223,6 +225,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       />
       <input
         ref={logoInputRef}
+        data-testid="input-logo"
         type="file"
         accept="image/svg+xml,image/png,image/webp,image/jpeg,.svg,.png"
         hidden
@@ -680,12 +683,14 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               <div className="simple-card">
                 <div className="grid-2">
                   <input
+                    data-testid="input-title"
                     className="input"
                     placeholder="主标题"
                     value={state.hud.title}
                     onChange={(e) => onUpdateHud({ title: e.target.value })}
                   />
                   <input
+                    data-testid="input-subtitle"
                     className="input"
                     placeholder="副标题 / 地区"
                     value={state.hud.subtitle}
@@ -693,11 +698,41 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
                   />
                 </div>
                 <input
+                  data-testid="input-caption"
                   className="input"
                   placeholder="一句话记录（可留空）"
                   value={state.hud.caption}
                   onChange={(e) => onUpdateHud({ caption: e.target.value })}
                 />
+
+                <div className="setting-row">
+                  <button
+                    data-testid="toggle-ink-color"
+                    className="btn-compact"
+                    style={{ height: 28 }}
+                    onClick={() =>
+                      onUpdateHud({
+                        textColor: state.hud.textColor === 'light' ? 'dark' : 'light',
+                      })
+                    }
+                    title="切换浅色 / 深色文字与地图线条"
+                  >
+                    {state.hud.textColor === 'light' ? <Sun size={13} /> : <Moon size={13} />}
+                    {state.hud.textColor === 'light' ? '浅色字 · 切深色' : '深色字 · 切浅色'}
+                  </button>
+
+                  {state.subApp === 'map' && (
+                    <label className="check-toggle">
+                      <input
+                        data-testid="toggle-show-coords"
+                        type="checkbox"
+                        checked={state.hud.showCoords !== false}
+                        onChange={(e) => onUpdateHud({ showCoords: e.target.checked })}
+                      />
+                      <span>显示经纬度</span>
+                    </label>
+                  )}
+                </div>
 
                 <div className="slider-row" style={{ gap: 6 }}>
                   <span>文字位置</span>
@@ -1345,6 +1380,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
       <nav className="icon-dock-bar" aria-label="功能模块栏">
         {/* Slot 1 (Fixed Left): Background Photo + Rotate + Crop */}
         <button
+          data-testid="dock-media"
           className={`dock-icon-btn ${activeSheet === 'media' || activeSheet === 'crop' ? 'active' : ''}`}
           onClick={() => toggleSheet('media')}
         >
@@ -1356,6 +1392,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         {state.subApp === 'map' && (
           <>
             <button
+              data-testid="dock-map"
               className={`dock-icon-btn ${activeSheet === 'map' ? 'active' : ''}`}
               onClick={() => toggleSheet('map')}
             >
@@ -1363,6 +1400,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               <span>地图</span>
             </button>
             <button
+              data-testid="dock-boundary"
               className={`dock-icon-btn ${activeSheet === 'boundary' ? 'active' : ''}`}
               onClick={() => toggleSheet('boundary')}
             >
@@ -1375,6 +1413,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         {state.subApp === 'kml' && (
           <>
             <button
+              data-testid="dock-kml-track"
               className={`dock-icon-btn ${activeSheet === 'kml-track' ? 'active' : ''}`}
               onClick={() => toggleSheet('kml-track')}
             >
@@ -1382,6 +1421,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               <span>轨迹</span>
             </button>
             <button
+              data-testid="dock-kml-view"
               className={`dock-icon-btn ${activeSheet === 'kml-view' ? 'active' : ''}`}
               onClick={() => toggleSheet('kml-view')}
             >
@@ -1394,6 +1434,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         {state.subApp === 'stats' && (
           <>
             <button
+              data-testid="dock-stats-style"
               className={`dock-icon-btn ${activeSheet === 'stats-style' ? 'active' : ''}`}
               onClick={() => toggleSheet('stats-style')}
             >
@@ -1401,6 +1442,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
               <span>样式</span>
             </button>
             <button
+              data-testid="dock-stats-data"
               className={`dock-icon-btn ${activeSheet === 'stats-data' ? 'active' : ''}`}
               onClick={() => toggleSheet('stats-data')}
             >
@@ -1412,6 +1454,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
         {/* Slot 4 (Fixed Right): Title & Logo Watermark */}
         <button
+          data-testid="dock-text"
           className={`dock-icon-btn ${activeSheet === 'text' ? 'active' : ''}`}
           onClick={() => toggleSheet('text')}
         >

@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "name": "traced-web-studio",
+  "version": "0.2.2",
+  "url": "https://openqgis.github.io/Traced/",
+  "llmsTxt": "https://openqgis.github.io/Traced/llms.txt",
+  "runtimes": {
+    "webmcp": "navigator.modelContext",
+    "windowApi": "window.__TRACED_API__"
+  },
+  "tools": [
+    {
+      "name": "traced_get_state",
+      "windowMethod": "getState",
+      "description": "Return a JSON snapshot of the current Traced workspace state.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "traced_set_mode",
+      "windowMethod": "setMode",
+      "description": "Switch active workspace: 'map' | 'kml' | 'stats'.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["mode"],
+        "properties": {
+          "mode": { "type": "string", "enum": ["map", "kml", "stats"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_load_photo",
+      "windowMethod": "loadPhoto",
+      "description": "Load a background photo from a Data URL, Blob URL, or CORS-enabled HTTP(S) image URL.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["src"],
+        "properties": {
+          "src": { "type": "string" },
+          "name": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_rotate_photo",
+      "windowMethod": "rotatePhoto",
+      "description": "Losslessly rotate the current background photo by +90 or -90 degrees.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["deltaDeg"],
+        "properties": {
+          "deltaDeg": { "type": "number", "enum": [90, -90] }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_set_crop",
+      "windowMethod": "setCrop",
+      "description": "Set non-destructive aspect ratio crop and pan offsets (0..1).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cropAspect": { "type": "string", "enum": ["original", "3:4", "9:16", "1:1", "4:3"] },
+          "cropOffsetX": { "type": "number", "minimum": 0, "maximum": 1 },
+          "cropOffsetY": { "type": "number", "minimum": 0, "maximum": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_load_kml",
+      "windowMethod": "loadKmlText",
+      "description": "Load raw KML, GPX, or GeoJSON trajectory text.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string" },
+          "fileName": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_set_camera",
+      "windowMethod": "setCamera",
+      "description": "Jump MapLibre camera to center [lng, lat], zoom, and optional 3D pitch.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "center": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+          "zoom": { "type": "number", "minimum": 3, "maximum": 18 },
+          "pitch": { "type": "number", "minimum": 0, "maximum": 65 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_set_map_options",
+      "windowMethod": "setMapOptions",
+      "description": "Configure road/building opacity, contour opacity, label language, and pin.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roadsOpacity": { "type": "number", "minimum": 0, "maximum": 1 },
+          "contoursOpacity": { "type": "number", "minimum": 0, "maximum": 1 },
+          "labelLang": { "type": "string", "enum": ["off", "zh", "bilingual", "en"] },
+          "showPin": { "type": "boolean" },
+          "pinCoord": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_set_mask",
+      "windowMethod": "setMask",
+      "description": "Configure map cutout mask shape, opacity, edge feather, and frosted backdrop blur.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "maskType": { "type": "string", "enum": ["polygon", "circle", "sector"] },
+          "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+          "featherSize": { "type": "number", "minimum": 0, "maximum": 0.5 },
+          "backdropBlur": { "type": "number", "minimum": 0, "maximum": 16 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_set_hud",
+      "windowMethod": "setHud",
+      "description": "Configure poster title, subtitle, caption, 6-position anchor, ink color, and GPS coordinates visibility.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "subtitle": { "type": "string" },
+          "caption": { "type": "string" },
+          "showTitle": { "type": "boolean" },
+          "showCoords": { "type": "boolean" },
+          "textColor": { "type": "string", "enum": ["light", "dark"] },
+          "titlePosition": {
+            "type": "string",
+            "enum": ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_set_kml_options",
+      "windowMethod": "setKmlOptions",
+      "description": "Configure 3D KML style, crystal glass curtain, ground line, peak labels, camera, and animation.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "colorMode": { "type": "string", "enum": ["solid", "elevation"] },
+          "showCurtain": { "type": "boolean" },
+          "showGroundLine": { "type": "boolean" },
+          "showPeakLabels": { "type": "boolean" },
+          "yawDeg": { "type": "number" },
+          "tiltDeg": { "type": "number", "minimum": 10, "maximum": 80 },
+          "scale": { "type": "number", "minimum": 0.4, "maximum": 1.8 },
+          "cameraMode": { "type": "string", "enum": ["grow", "orbit", "grow-orbit"] },
+          "durationSec": { "type": "number", "enum": [3, 5, 8, 12] }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_set_stats",
+      "windowMethod": "setStats",
+      "description": "Configure outdoor stats template, density, metrics, 2D track, elevation profile, and contour overlay.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "template": { "type": "string", "enum": ["film-strip", "editorial-grid", "glass-hud"] },
+          "density": { "type": "string", "enum": ["simple", "detailed"] },
+          "showTrack2D": { "type": "boolean" },
+          "showElevProfile": { "type": "boolean" },
+          "showContours": { "type": "boolean" },
+          "contoursOpacity": { "type": "number", "minimum": 0.1, "maximum": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_export_png",
+      "windowMethod": "exportPng",
+      "description": "Render and return the high-resolution composite poster as a Data URL.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "maxEdge": { "type": "number", "minimum": 600, "maximum": 3840, "default": 2400 },
+          "format": { "type": "string", "enum": ["png", "jpeg"], "default": "png" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_export_gif",
+      "windowMethod": "exportGif",
+      "description": "Render and return the animated 3D KML trajectory looping GIF as a Data URL.",
+      "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    }
+  ]
+}

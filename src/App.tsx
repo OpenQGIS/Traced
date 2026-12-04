@@ -38,10 +38,12 @@ import {
   exportStillPoster,
   isMobileExportContext,
   rotatePhotoSource,
+  sampleTopSkyLuminance,
   shareImageToAlbum,
   supportsNativeImageShare,
   type ExportedPosterResult,
 } from './utils/exporter';
+import { registerTracedWebMcp } from './utils/webmcp';
 import { PhotoStage } from './components/PhotoStage';
 import { MobileControls, type ControlSheet } from './components/MobileControls';
 import { HomePortal } from './components/HomePortal';
@@ -215,6 +217,7 @@ function createInitialState(initialSubApp: SubAppMode): StudioState {
       coordText: formatCoordText(defaultLng, defaultLat),
       textColor: prefs.textColor ?? 'light',
       showTitle: true,
+      showCoords: true,
       titlePosition: prefs.titlePosition ?? 'top-left',
       watermark: prefs.watermark ?? {
         src: '',
@@ -613,16 +616,22 @@ export function App() {
     setRouteView('home');
   }, []);
 
-  // Upload Photo + EXIF GPS auto-locate
+  // Upload Photo + EXIF GPS auto-locate + automatic bright-sky contrast detection
   const handleUploadPhoto = useCallback(
     async (file: File) => {
       const url = URL.createObjectURL(file);
-      const dims = await new Promise<{ w: number; h: number }>((resolve) => {
+      const dims = await new Promise<{ w: number; h: number; skyLum: number }>((resolve) => {
         const img = new Image();
-        img.onload = () => resolve({ w: img.naturalWidth || 1200, h: img.naturalHeight || 1600 });
-        img.onerror = () => resolve({ w: 1200, h: 1600 });
+        img.onload = () =>
+          resolve({
+            w: img.naturalWidth || 1200,
+            h: img.naturalHeight || 1600,
+            skyLum: sampleTopSkyLuminance(img),
+          });
+        img.onerror = () => resolve({ w: 1200, h: 1600, skyLum: 0.35 });
         img.src = url;
       });
+      const autoTextColor: 'light' | 'dark' = dims.skyLum > 0.65 ? 'dark' : 'light';
 
       const exif = await extractPhotoExif(file);
 
@@ -653,6 +662,7 @@ export function App() {
             ...prev.hud,
             title: prev.photo.isDemo ? '' : prev.hud.title,
             subtitle: prev.photo.isDemo ? '' : prev.hud.subtitle,
+            textColor: autoTextColor,
             coordText: formatCoordText(nextCenter[0], nextCenter[1]),
           },
         };
@@ -660,11 +670,16 @@ export function App() {
 
       if (exif.gps) {
         issueCameraCommand({
-          type: 'flyTo',
+          type: 'jump',
           center: [exif.gps.lng, exif.gps.lat],
           zoom: 13.5,
+          bearing: 0,
         });
-        showToast('已读取照片 GPS 定位');
+        showToast(
+          autoTextColor === 'dark'
+            ? '已读取照片 GPS · 亮天空自动切深色字'
+            : '已读取照片 GPS 定位'
+        );
         const place = await reverseGeocode(exif.gps.lng, exif.gps.lat);
         if (place) {
           setState((prev) => ({
@@ -677,7 +692,7 @@ export function App() {
           }));
         }
       } else {
-        showToast('已更换照片');
+        showToast(autoTextColor === 'dark' ? '已更换照片 · 亮天空自动切深色字' : '已更换照片');
       }
     },
     [issueCameraCommand, showToast]
@@ -1151,8 +1166,10 @@ export function App() {
       });
 
     const api: TracedAutomationAPI = {
-      version: '0.2.0',
+      version: '0.2.2',
       help: () => ({
+        docs: 'https://openqgis.github.io/Traced/llms.txt',
+        schema: 'https://openqgis.github.io/Traced/agent-schema.json',
         setMode: "Switch workspace: 'map' | 'kml' | 'stats'",
         loadPhoto: 'loadPhoto(dataUrlOrHttpUrl, name?) -> Promise<{width, height}>',
         rotatePhoto: 'rotatePhoto(90 | -90) -> Promise<{width, height}>',
@@ -1161,9 +1178,9 @@ export function App() {
         setCamera: 'setCamera({ center: [lng, lat], zoom, pitch })',
         setMapOptions: "setMapOptions({ roadsOpacity, contoursOpacity, labelLang: 'off'|'zh'|'bilingual'|'en', showPin, pinCoord })",
         setMask: "setMask({ maskType: 'polygon'|'circle'|'sector', polygon: [{x,y}], circle: {cx,cy,radius}, sector: {corner,radius}, opacity, featherSize, backdropBlur })",
-        setHud: "setHud({ title, subtitle, caption, titlePosition, textColor: 'light'|'dark', showTitle })",
+        setHud: "setHud({ title, subtitle, caption, titlePosition, textColor: 'light'|'dark', showTitle, showCoords })",
         setKmlOptions: 'setKmlOptions({ colorMode, showCurtain, showGroundLine, showPeakLabels, yawDeg, tiltDeg, scale, offsetX, offsetY, cameraMode, durationSec })',
-        setStats: 'setStats({ enabled, template, density, distanceKm, elevGainM, avgSpeedKmh, duration, visibleFields, showTrack2D, showElevProfile, showContours })',
+        setStats: 'setStats({ enabled, template, density, distanceKm, elevGainM, avgSpeedKmh, duration, visibleFields, showTrack2D, showElevProfile, showContours, contoursOpacity })',
         exportPng: "exportPng({ maxEdge?: 2400, format?: 'png'|'jpeg' }) -> Promise<{dataUrl, filename, width, height}>",
         exportGif: 'exportGif() -> Promise<{dataUrl, filename, width, height}>',
       }),
@@ -1297,7 +1314,9 @@ export function App() {
     };
 
     window.__TRACED_API__ = api;
+    const unregisterWebMcp = registerTracedWebMcp(api);
     return () => {
+      unregisterWebMcp();
       if (window.__TRACED_API__ === api) {
         delete window.__TRACED_API__;
       }
@@ -1341,6 +1360,7 @@ export function App() {
           ).map(([id, label]) => (
             <button
               key={id}
+              data-testid={`nav-${id}`}
               className={`subapp-pill ${state.subApp === id ? 'active' : ''}`}
               onClick={() => handleSwitchSubApp(id)}
             >
@@ -1351,6 +1371,7 @@ export function App() {
 
         <div className="export-group">
           <button
+            data-testid="btn-undo"
             className="save-btn secondary icon-btn"
             disabled={undoStack.length === 0}
             onClick={handleUndo}
@@ -1361,6 +1382,7 @@ export function App() {
           {state.subApp === 'kml' ? (
             <>
               <button
+                data-testid="btn-save"
                 className="save-btn secondary"
                 disabled={isExporting}
                 onClick={handleExportImage}
@@ -1370,6 +1392,7 @@ export function App() {
                 <span className="save-btn-text">存图</span>
               </button>
               <button
+                data-testid="btn-export-video"
                 className="save-btn"
                 disabled={isExporting}
                 onClick={handleExportVideo}
@@ -1383,6 +1406,7 @@ export function App() {
             </>
           ) : (
             <button
+              data-testid="btn-save"
               className="save-btn"
               disabled={isExporting}
               onClick={handleExportImage}

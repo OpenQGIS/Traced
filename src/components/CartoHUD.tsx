@@ -50,7 +50,7 @@ export const CartoHUD: React.FC<CartoHUDProps> = ({
   onTapTitle,
   onTapWatermark,
 }) => {
-  const showCoords = subApp === 'map';
+  const showCoords = subApp === 'map' && hud.showCoords !== false;
   const showTitleBlock = hud.showTitle;
   const hasWatermark = Boolean(hud.watermark.src.trim());
 

@@ -210,6 +210,7 @@ export interface CartoHudState {
   coordText: string;
   textColor: 'light' | 'dark';
   showTitle: boolean;
+  showCoords: boolean;
   titlePosition: AnchorPosition;
   watermark: WatermarkState;
 }

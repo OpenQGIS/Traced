@@ -96,9 +96,11 @@ export async function reverseGeocode(lng: number, lat: number): Promise<GeocodeR
         principalSubdivision?: string;
         countryName?: string;
       };
-      const primary = data.city || data.locality || data.principalSubdivision || '';
+      // Prioritize finer county/district/town locality as main poster title,
+      // with prefecture-level city & province as subtitle (better for travel photography).
+      const primary = data.locality || data.city || data.principalSubdivision || '';
       const subParts = [
-        data.locality && data.locality !== primary ? data.locality : '',
+        data.city && data.city !== primary ? data.city : '',
         data.principalSubdivision && data.principalSubdivision !== primary
           ? data.principalSubdivision
           : '',
@@ -141,9 +143,19 @@ export async function reverseGeocode(lng: number, lat: number): Promise<GeocodeR
     };
     const addr = data.address ?? {};
     const primary =
-      addr.natural || addr.city || addr.town || addr.county || addr.village || addr.state || '';
+      addr.natural ||
+      addr.town ||
+      addr.village ||
+      addr.county ||
+      addr.suburb ||
+      addr.city ||
+      addr.state ||
+      '';
     if (!primary) return null;
-    const sub = [addr.suburb, addr.state, addr.country].filter(Boolean).slice(0, 2).join(' · ');
+    const sub = [addr.city, addr.state, addr.country]
+      .filter((v): v is string => Boolean(v) && v !== primary)
+      .slice(0, 2)
+      .join(' · ');
     return {
       displayName: data.display_name || primary,
       shortName: primary,

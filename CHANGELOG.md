@@ -2,6 +2,24 @@
 
 All notable changes to **Traced（留迹）** are documented in this file.
 
+## [0.2.2] - 2026-12-04
+
+### Added
+- **AI Agent 全链路自发现体系**：
+  - 新增静态入口 [`llms.txt`](https://openqgis.github.io/Traced/llms.txt)、机器可读工具契约 [`agent-schema.json`](https://openqgis.github.io/Traced/agent-schema.json) 与仓库根文档 `AGENTS.md`，并在 `index.html` 中声明 `<link rel="alternate">`。
+  - 新增标准 **WebMCP（`navigator.modelContext.registerTool`）** 渐进式适配层，与 `window.__TRACED_API__`（`v0.2.2`）共享 14 项工具实现。
+  - 为顶栏导航、4 槽位底栏与「文字」面板核心控件补全语义化 `data-testid`，便于沙箱纯 UI 代理稳定操控。
+- **亮天空自动反色与「文字」面板增强**：导入照片时自动采样顶部 25% 区域亮度，阴天/亮天空（亮度 > 0.65）自动切换为深墨色文字与地图线条；在「文字」面板同步置入「深浅字色」快捷切换与「显示经纬度」开关。
+
+### Improved
+- **逆地理编码主副标题层级**：优先将更精细的县/区/镇级地名填入主标题，将 `地级市 · 省份` 填入副标题，更契合旅行摄影习惯。
+- **HUD 文本防穿线可读性**：为预览与高清导出 HUD 文字层补充克制的同色系微光晕，缓解深色等高线或水系穿过小字副标题时的视觉干扰。
+- **GPS 自动定位无感直达**：上传含 EXIF GPS 照片时改用 `jumpTo` 替代 `flyTo`，避免飞行途中中断默认位置瓦片请求（`net::ERR_ABORTED`）。
+
+### Fixed
+- **导出文件名缺失扩展名**：修复纯中文主标题在严格 ASCII 下载拦截器下被剥离为裸 `png` 的问题，统一生成带安全前缀与完整扩展名的 `traced-<标题>.png`。
+- **桌面端窄窗口误弹手机保存框**：收紧 `isMobileExportContext()` 仅对真实触屏/移动端设备弹出长按存相册弹窗，桌面端一键直下原图。
+
 ## [0.2.1] - 2026-12-04
 
 ### Added

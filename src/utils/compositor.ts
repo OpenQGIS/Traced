@@ -191,7 +191,7 @@ export function renderCompositeFrame(
         lineH: Math.round(subPx * 1.45),
       });
     }
-    if (showMap && state.hud.coordText) {
+    if (showMap && state.hud.showCoords !== false && state.hud.coordText) {
       lines.push({
         text: state.hud.coordText,
         font: `500 ${coordPx}px "JetBrains Mono", monospace`,
@@ -214,6 +214,11 @@ export function renderCompositeFrame(
 
     ctx.textBaseline = 'top';
     ctx.textAlign = isLeft ? 'left' : isRight ? 'right' : 'center';
+    // Restrained same-tone readability halo so dark contour lines/rivers never obscure subtitles
+    ctx.shadowColor = isLight ? 'rgba(0, 0, 0, 0.45)' : 'rgba(255, 255, 255, 0.62)';
+    ctx.shadowBlur = Math.round(11 * scaleFactor);
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = Math.round((isLight ? 1.5 : 0) * scaleFactor);
 
     for (const line of lines) {
       ctx.fillStyle = line.color;

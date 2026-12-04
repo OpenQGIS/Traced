@@ -5,15 +5,59 @@ import type { KmlPure3DHandle } from '../components/KmlPure3DStage';
 import { renderCompositeFrame } from './compositor';
 import { computeExportDimensions, getTargetAspect } from './cropMath';
 
+export function buildExportFilename(rawTitle: string, ext: string, suffix = ''): string {
+  const cleaned = (rawTitle || '')
+    .trim()
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^\w\u4e00-\u9fa5-]+/g, '_')
+    .replace(/^[_.-]+|[_.-]+$/g, '');
+  const safeExt = ext.replace(/^\.+/, '') || 'png';
+  if (!cleaned) return `traced-poster${suffix}.${safeExt}`;
+  // Prefix with 'traced-' when slug contains no ASCII alphanumerics so strict ASCII-only
+  // WebView download handlers never strip the entire basename down to bare 'png'.
+  const base = /[A-Za-z0-9]/.test(cleaned) ? cleaned : `traced-${cleaned}`;
+  return `${base}${suffix}.${safeExt}`;
+}
+
 export function downloadBlobFile(blob: Blob, filename: string): void {
+  const safeName = filename && /\.[a-z0-9]+$/i.test(filename) ? filename : 'traced-poster.png';
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = filename;
+  a.download = safeName;
+  a.rel = 'noopener';
+  a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/**
+ * Sample average relative luminance (0..1) of the top 25% of a photo on a tiny 32x32 canvas.
+ * Used to automatically switch bright overcast skies to dark ink/lines on photo upload.
+ */
+export function sampleTopSkyLuminance(img: HTMLImageElement): number {
+  try {
+    const w = 32;
+    const h = 32;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return 0.35;
+    ctx.drawImage(img, 0, 0, w, h);
+    const skyRows = Math.max(1, Math.round(h * 0.25));
+    const data = ctx.getImageData(0, 0, w, skyRows).data;
+    let sum = 0;
+    const count = w * skyRows;
+    for (let i = 0; i < data.length; i += 4) {
+      sum += (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255;
+    }
+    return count > 0 ? sum / count : 0.35;
+  } catch {
+    return 0.35;
+  }
 }
 
 export function isMobileExportContext(): boolean {
@@ -21,7 +65,7 @@ export function isMobileExportContext(): boolean {
   const ua = navigator.userAgent || '';
   const isTouchUa = /iPhone|iPad|iPod|Android|Mobile|MicroMessenger/i.test(ua);
   const isCoarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-  return isTouchUa || isCoarse || window.innerWidth < 900;
+  return isTouchUa || isCoarse;
 }
 
 export function supportsNativeImageShare(blob: Blob, filename: string): boolean {
@@ -189,8 +233,7 @@ export async function exportStillPoster(options: {
     );
   });
 
-  const slug = (state.hud.title || 'traced-poster').replace(/[^\w\u4e00-\u9fa5-]+/g, '_');
-  const filename = `${slug}.${ext}`;
+  const filename = buildExportFilename(state.hud.title, ext);
   const url = URL.createObjectURL(blob);
   return { blob, url, filename, width: W, height: H };
 }
@@ -309,8 +352,7 @@ export async function exportKmlVideo(options: {
   // Restore original frame
   kmlPure3D.renderAt(state.kml.progress, initialYaw);
 
-  const slug = (state.kml.fileName || 'traced-3d').replace(/\.[^.]+$/, '').replace(/[^\w\u4e00-\u9fa5-]+/g, '_');
-  const filename = `${slug}-3d.${chosen.ext}`;
+  const filename = buildExportFilename(state.kml.fileName || 'traced', chosen.ext, '-3d');
   downloadBlobFile(blob, filename);
   return filename;
 }
@@ -459,10 +501,7 @@ export async function exportKmlGif(options: {
   const safeCopy = new Uint8Array(bytes.byteLength);
   safeCopy.set(bytes);
   const blob = new Blob([safeCopy], { type: 'image/gif' });
-  const slug = (state.kml.fileName || 'traced-3d')
-    .replace(/\.[^.]+$/, '')
-    .replace(/[^\w\u4e00-\u9fa5-]+/g, '_');
-  const filename = `${slug}-3d.gif`;
+  const filename = buildExportFilename(state.kml.fileName || 'traced', 'gif', '-3d');
   const url = URL.createObjectURL(blob);
   return { blob, url, filename, width: W, height: H };
 }
