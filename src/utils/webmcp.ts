@@ -300,10 +300,81 @@ export function registerTracedWebMcp(api: TracedAutomationAPI): () => void {
         }),
     },
     {
+      name: 'traced_geocode',
+      description: 'Forward-geocode a city or landmark name via OpenStreetMap Nominatim (free, zero API key) to get [lng, lat] and display names.',
+      inputSchema: {
+        type: 'object',
+        required: ['query'],
+        properties: {
+          query: { type: 'string', description: 'City, landmark, or place name (Chinese or English)' },
+        },
+        additionalProperties: false,
+      },
+      execute: (args) => api.geocode(String(args.query)),
+    },
+    {
+      name: 'traced_wait_map_ready',
+      description: 'Wait until MapLibre vector road and contour tiles finish loading before exporting, avoiding blank-road screenshots.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          timeoutMs: { type: 'number', minimum: 500, maximum: 30000, default: 8000 },
+        },
+        additionalProperties: false,
+      },
+      execute: (args) =>
+        api.waitForMapReady(typeof args.timeoutMs === 'number' ? args.timeoutMs : undefined),
+    },
+    {
       name: 'traced_export_gif',
       description: 'Render and return the animated 3D KML trajectory looping GIF as a Base64 Data URL.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       execute: () => api.exportGif(),
+    },
+    {
+      name: 'traced_batch_render',
+      description: 'Batch-render multiple custom posters in one call. Each job can specify mode, photo, query (auto-geocode), camera, mapOptions, mask, hud, kmlText, stats, maxEdge, format, and filename.',
+      inputSchema: {
+        type: 'object',
+        required: ['jobs'],
+        properties: {
+          jobs: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                mode: { type: 'string', enum: ['map', 'kml', 'stats'] },
+                photo: { type: 'string' },
+                photoName: { type: 'string' },
+                kmlText: { type: 'string' },
+                kmlFileName: { type: 'string' },
+                query: { type: 'string' },
+                camera: { type: 'object' },
+                mapOptions: { type: 'object' },
+                mask: { type: 'object' },
+                hud: { type: 'object' },
+                kmlOptions: { type: 'object' },
+                stats: { type: 'object' },
+                maxEdge: { type: 'number', minimum: 600, maximum: 3840 },
+                format: { type: 'string', enum: ['png', 'jpeg'] },
+                filename: { type: 'string' },
+                waitMs: { type: 'number', minimum: 500, maximum: 30000 },
+              },
+            },
+          },
+          stopOnError: { type: 'boolean', default: false },
+          defaultWaitMs: { type: 'number', minimum: 500, maximum: 30000, default: 8000 },
+        },
+        additionalProperties: false,
+      },
+      execute: (args) =>
+        api.batchRender(
+          (Array.isArray(args.jobs) ? args.jobs : []) as Parameters<TracedAutomationAPI['batchRender']>[0],
+          {
+            stopOnError: Boolean(args.stopOnError),
+            defaultWaitMs: typeof args.defaultWaitMs === 'number' ? args.defaultWaitMs : undefined,
+          }
+        ),
     },
   ];
 

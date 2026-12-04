@@ -1,10 +1,24 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "name": "traced-web-studio",
-  "version": "0.2.2",
+  "version": "0.3.1",
   "url": "https://openqgis.github.io/Traced/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OpenQGIS/Traced.git",
+    "branch": "main"
+  },
   "llmsTxt": "https://openqgis.github.io/Traced/llms.txt",
+  "batchRunner": "https://openqgis.github.io/Traced/traced-batch.mjs",
+  "cli": {
+    "entrypoint": "public/traced-batch.mjs",
+    "localSetup": "git clone https://github.com/OpenQGIS/Traced.git && cd Traced && npm install && npm run build",
+    "usage": "node public/traced-batch.mjs [--photo <file> | --photos <dir> | --jobs <jobs.json>] --out <dir> [--dist <dir>]",
+    "localDistAutoServe": true,
+    "browserStrategy": "zero-dependency direct CDP using system Chrome/Edge (fallback: playwright-core)"
+  },
   "runtimes": {
+    "headlessCli": "public/traced-batch.mjs",
     "webmcp": "navigator.modelContext",
     "windowApi": "window.__TRACED_API__"
   },
@@ -201,10 +215,73 @@
       }
     },
     {
+      "name": "traced_geocode",
+      "windowMethod": "geocode",
+      "description": "Forward-geocode a city or landmark name via OpenStreetMap Nominatim (free, zero API key).",
+      "inputSchema": {
+        "type": "object",
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "traced_wait_map_ready",
+      "windowMethod": "waitForMapReady",
+      "description": "Wait until MapLibre vector road and contour tiles finish loading before exporting.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "timeoutMs": { "type": "number", "minimum": 500, "maximum": 30000, "default": 8000 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "traced_export_gif",
       "windowMethod": "exportGif",
       "description": "Render and return the animated 3D KML trajectory looping GIF as a Data URL.",
       "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+    },
+    {
+      "name": "traced_batch_render",
+      "windowMethod": "batchRender",
+      "description": "Batch-render multiple custom posters in one call (auto-geocodes query, waits for map tiles, exports each).",
+      "inputSchema": {
+        "type": "object",
+        "required": ["jobs"],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "mode": { "type": "string", "enum": ["map", "kml", "stats"] },
+                "photo": { "type": "string" },
+                "photoName": { "type": "string" },
+                "kmlText": { "type": "string" },
+                "kmlFileName": { "type": "string" },
+                "query": { "type": "string" },
+                "camera": { "type": "object" },
+                "mapOptions": { "type": "object" },
+                "mask": { "type": "object" },
+                "hud": { "type": "object" },
+                "kmlOptions": { "type": "object" },
+                "stats": { "type": "object" },
+                "maxEdge": { "type": "number", "minimum": 600, "maximum": 3840 },
+                "format": { "type": "string", "enum": ["png", "jpeg"] },
+                "filename": { "type": "string" },
+                "waitMs": { "type": "number", "minimum": 500, "maximum": 30000 }
+              }
+            }
+          },
+          "stopOnError": { "type": "boolean", "default": false },
+          "defaultWaitMs": { "type": "number", "minimum": 500, "maximum": 30000, "default": 8000 }
+        },
+        "additionalProperties": false
+      }
     }
   ]
 }

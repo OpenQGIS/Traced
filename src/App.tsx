@@ -27,7 +27,7 @@ import {
   DEFAULT_SECTOR_MASK,
   DEFAULT_SKY_POLYGON,
 } from './utils/polygonMask';
-import { extractPhotoExif, reverseGeocode, type GeocodeResult } from './map/geoUtils';
+import { extractPhotoExif, reverseGeocode, searchPlace, type GeocodeResult } from './map/geoUtils';
 import { buildDemoLakeToyaKml, parseTrackFileText } from './map/kmlParser';
 import type { KmlThreeCustomLayer } from './map/kmlThreeLayer';
 import { recognize2BuluScreenshot } from './ocr/tesseractWorker';
@@ -48,7 +48,11 @@ import { PhotoStage } from './components/PhotoStage';
 import { MobileControls, type ControlSheet } from './components/MobileControls';
 import { HomePortal } from './components/HomePortal';
 import type { KmlPure3DHandle } from './components/KmlPure3DStage';
-import type { TracedAutomationAPI } from './types/tracedApi';
+import type {
+  TracedAutomationAPI,
+  TracedBatchJob,
+  TracedBatchResultItem,
+} from './types/tracedApi';
 
 const STORAGE_KEY = 'traced.v1.prefs';
 const THEME_STORAGE_KEY = 'traced.v1.theme';
@@ -1165,17 +1169,31 @@ export function App() {
         reader.readAsDataURL(blob);
       });
 
+    const waitFrames = (count = 2): Promise<void> =>
+      new Promise((resolve) => {
+        let left = Math.max(1, count);
+        const tick = () => {
+          left -= 1;
+          if (left <= 0) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+
     const api: TracedAutomationAPI = {
-      version: '0.2.2',
+      version: '0.3.0',
       help: () => ({
         docs: 'https://openqgis.github.io/Traced/llms.txt',
         schema: 'https://openqgis.github.io/Traced/agent-schema.json',
+        batchRunner: 'https://openqgis.github.io/Traced/traced-batch.mjs',
         setMode: "Switch workspace: 'map' | 'kml' | 'stats'",
         loadPhoto: 'loadPhoto(dataUrlOrHttpUrl, name?) -> Promise<{width, height}>',
         rotatePhoto: 'rotatePhoto(90 | -90) -> Promise<{width, height}>',
         setCrop: "setCrop({ cropAspect: 'original'|'3:4'|'9:16'|'1:1'|'4:3', cropOffsetX, cropOffsetY })",
         loadKmlText: 'loadKmlText(kmlOrGpxString, fileName?)',
+        geocode: 'geocode(placeQuery) -> Promise<Array<{shortName, subtitle, displayName, lng, lat}>>',
         setCamera: 'setCamera({ center: [lng, lat], zoom, pitch })',
+        waitForMapReady: 'waitForMapReady(timeoutMs?) -> Promise<{ready, elapsedMs}>',
         setMapOptions: "setMapOptions({ roadsOpacity, contoursOpacity, labelLang: 'off'|'zh'|'bilingual'|'en', showPin, pinCoord })",
         setMask: "setMask({ maskType: 'polygon'|'circle'|'sector', polygon: [{x,y}], circle: {cx,cy,radius}, sector: {corner,radius}, opacity, featherSize, backdropBlur })",
         setHud: "setHud({ title, subtitle, caption, titlePosition, textColor: 'light'|'dark', showTitle, showCoords })",
@@ -1183,18 +1201,34 @@ export function App() {
         setStats: 'setStats({ enabled, template, density, distanceKm, elevGainM, avgSpeedKmh, duration, visibleFields, showTrack2D, showElevProfile, showContours, contoursOpacity })',
         exportPng: "exportPng({ maxEdge?: 2400, format?: 'png'|'jpeg' }) -> Promise<{dataUrl, filename, width, height}>",
         exportGif: 'exportGif() -> Promise<{dataUrl, filename, width, height}>',
+        batchRender: 'batchRender(jobs[], { stopOnError?, defaultWaitMs? }) -> Promise<{total, succeeded, failed, results}>',
       }),
       getState: () => structuredClone(liveStateRef.current),
       setMode: (mode) => handleSwitchSubApp(mode),
       loadPhoto: async (src, name = 'ai-photo.jpg') => {
-        const dims = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+        const dims = await new Promise<{ width: number; height: number; skyLum: number }>((resolve, reject) => {
           const img = new Image();
           img.crossOrigin = 'anonymous';
           img.onload = () =>
-            resolve({ width: img.naturalWidth || 1200, height: img.naturalHeight || 1600 });
+            resolve({
+              width: img.naturalWidth || 1200,
+              height: img.naturalHeight || 1600,
+              skyLum: sampleTopSkyLuminance(img),
+            });
           img.onerror = () => reject(new Error('无法加载指定照片 URL'));
           img.src = src;
         });
+        const autoTextColor: 'light' | 'dark' = dims.skyLum > 0.65 ? 'dark' : 'light';
+        let exif: { gps?: { lng: number; lat: number }; takenAt?: string } = {};
+        try {
+          const res = await fetch(src);
+          if (res.ok) {
+            const blob = await res.blob();
+            exif = await extractPhotoExif(blob);
+          }
+        } catch {
+          // Optional EXIF extraction (e.g. CORS-restricted remote URLs)
+        }
         setState((prev) => ({
           ...prev,
           photo: {
@@ -1207,14 +1241,23 @@ export function App() {
             cropAspect: 'original',
             cropOffsetX: 0.5,
             cropOffsetY: 0.5,
+            exifGps: exif.gps,
+            takenAt: exif.takenAt,
           },
           hud: {
             ...prev.hud,
             title: prev.photo.isDemo ? '' : prev.hud.title,
             subtitle: prev.photo.isDemo ? '' : prev.hud.subtitle,
+            textColor: autoTextColor,
           },
         }));
-        return dims;
+        return {
+          width: dims.width,
+          height: dims.height,
+          exifGps: exif.gps,
+          takenAt: exif.takenAt,
+          autoTextColor,
+        };
       },
       rotatePhoto: async (deltaDeg) => {
         const rotated = await rotatePhotoSource(liveStateRef.current.photo.src, deltaDeg);
@@ -1237,8 +1280,75 @@ export function App() {
         const parsed = parseTrackFileText(text, fileName);
         applyParsedKml(parsed, fileName);
       },
+      geocode: async (query) => searchPlace(query),
       setCamera: (patch) => {
+        setState((prev) => ({
+          ...prev,
+          map: {
+            ...prev.map,
+            ...(patch.center ? { center: patch.center } : {}),
+            ...(typeof patch.zoom === 'number' ? { zoom: patch.zoom } : {}),
+            ...(typeof patch.pitch === 'number' ? { pitch: patch.pitch } : {}),
+          },
+          ...(patch.center
+            ? {
+                hud: {
+                  ...prev.hud,
+                  coordText: formatCoordText(patch.center[0], patch.center[1]),
+                },
+              }
+            : {}),
+        }));
         issueCameraCommand({ type: 'jump', bearing: 0, ...patch });
+      },
+      waitForMapReady: async (timeoutMs = 20000) => {
+        const startedAt = Date.now();
+        await waitFrames(3);
+
+        const needsMap =
+          liveStateRef.current.subApp === 'map' ||
+          (liveStateRef.current.subApp === 'stats' && liveStateRef.current.stats.showContours);
+        if (!needsMap) {
+          return { ready: true, elapsedMs: Date.now() - startedAt };
+        }
+
+        // Wait briefly for MapLibre instance to mount if we just left HomePortal
+        const mountDeadline = Math.min(startedAt + timeoutMs, startedAt + 2500);
+        while (!mapInstanceRef.current && Date.now() < mountDeadline) {
+          await new Promise((r) => setTimeout(r, 60));
+        }
+
+        const map = mapInstanceRef.current;
+        if (!map) {
+          return { ready: false, elapsedMs: Date.now() - startedAt };
+        }
+
+        const remaining = Math.max(250, timeoutMs - (Date.now() - startedAt));
+        const ready = await new Promise<boolean>((resolve) => {
+          let settled = false;
+          const finish = (ok: boolean) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            map.off('idle', onIdle);
+            resolve(ok);
+          };
+          const onIdle = () => finish(true);
+          const timer = window.setTimeout(() => finish(map.loaded()), remaining);
+
+          if (map.isStyleLoaded() && map.areTilesLoaded()) {
+            // Give one short tick in case a jumpTo command is just starting tile fetches
+            window.setTimeout(() => {
+              if (map.isStyleLoaded() && map.areTilesLoaded()) {
+                finish(true);
+              }
+            }, 180);
+          }
+          map.once('idle', onIdle);
+        });
+
+        await waitFrames(2);
+        return { ready, elapsedMs: Date.now() - startedAt };
       },
       setMapOptions: (patch) =>
         setState((prev) => ({
@@ -1310,6 +1420,127 @@ export function App() {
         } finally {
           URL.revokeObjectURL(result.url);
         }
+      },
+      batchRender: async (jobs: TracedBatchJob[], options) => {
+        if (!Array.isArray(jobs)) {
+          throw new Error('batchRender() requires an array of job objects');
+        }
+        const results: TracedBatchResultItem[] = [];
+        let succeeded = 0;
+        let failed = 0;
+
+        for (let i = 0; i < jobs.length; i += 1) {
+          const job = jobs[i] ?? {};
+          try {
+            const targetMode = job.mode ?? 'map';
+            api.setMode(targetMode);
+            await waitFrames(2);
+
+            let loadedPhoto: Awaited<ReturnType<typeof api.loadPhoto>> | null = null;
+            if (job.photo) {
+              loadedPhoto = await api.loadPhoto(job.photo, job.photoName);
+            }
+            if (job.crop) {
+              api.setCrop(job.crop);
+            }
+            if (job.kmlText) {
+              api.loadKmlText(job.kmlText, job.kmlFileName);
+            }
+
+            let resolvedPlace: GeocodeResult | null = null;
+            let resolvedCenter = job.camera?.center;
+            if (job.query && !resolvedCenter) {
+              const hits = await searchPlace(job.query);
+              if (hits.length > 0) {
+                resolvedPlace = hits[0];
+                resolvedCenter = [resolvedPlace.lng, resolvedPlace.lat];
+              }
+            } else if (!resolvedCenter && loadedPhoto?.exifGps) {
+              resolvedCenter = [loadedPhoto.exifGps.lng, loadedPhoto.exifGps.lat];
+              if (!job.hud?.title) {
+                try {
+                  resolvedPlace = await reverseGeocode(
+                    loadedPhoto.exifGps.lng,
+                    loadedPhoto.exifGps.lat
+                  );
+                } catch {
+                  // Optional reverse geocode
+                }
+              }
+            }
+
+            if (resolvedCenter || job.camera) {
+              api.setCamera({
+                ...(job.camera ?? {}),
+                ...(resolvedCenter
+                  ? {
+                      center: resolvedCenter,
+                      zoom: job.camera?.zoom ?? 12.5,
+                      pitch: job.camera?.pitch ?? 0,
+                    }
+                  : {}),
+              });
+            }
+
+            if (resolvedCenter || job.mapOptions) {
+              api.setMapOptions({
+                ...(resolvedCenter ? { pinCoord: resolvedCenter } : {}),
+                ...(job.mapOptions ?? {}),
+              });
+            }
+            if (job.mask) {
+              api.setMask(job.mask);
+            }
+            if (resolvedPlace || job.hud) {
+              api.setHud({
+                ...(resolvedPlace
+                  ? {
+                      title: resolvedPlace.shortName,
+                      subtitle: resolvedPlace.subtitle,
+                      showTitle: true,
+                    }
+                  : {}),
+                ...(job.hud ?? {}),
+              });
+            }
+            if (job.kmlOptions) {
+              api.setKmlOptions(job.kmlOptions);
+            }
+            if (job.stats) {
+              api.setStats(job.stats);
+            }
+
+            await api.waitForMapReady(job.waitMs ?? options?.defaultWaitMs ?? 20000);
+            const exported = await api.exportPng({
+              maxEdge: job.maxEdge,
+              format: job.format,
+            });
+            succeeded += 1;
+            results.push({
+              index: i,
+              ok: true,
+              filename: job.filename || exported.filename,
+              width: exported.width,
+              height: exported.height,
+              dataUrl: exported.dataUrl,
+            });
+          } catch (err) {
+            failed += 1;
+            results.push({
+              index: i,
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+            if (options?.stopOnError) break;
+          }
+        }
+
+        return {
+          total: jobs.length,
+          succeeded,
+          failed,
+          results,
+        };
       },
     };
 

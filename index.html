@@ -7,8 +7,13 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <title>Traced — 留迹 · 照片地图与 3D 轨迹海报工作台</title>
+    <meta
+      name="description"
+      content="Traced (留迹): pure-frontend travel photography + vector map, contour overlay, 3D KML trajectory & outdoor stats poster studio. AI agents & batch scripts: read https://openqgis.github.io/Traced/llms.txt or clone https://github.com/OpenQGIS/Traced.git and run traced-batch.mjs headlessly."
+    />
     <link rel="alternate" type="text/plain" title="LLMs Automation Guide" href="./llms.txt" />
     <link rel="alternate" type="application/json" title="AI Agent Tool Schema" href="./agent-schema.json" />
+    <link rel="alternate" type="text/javascript" title="Headless Batch Runner CLI" href="./traced-batch.mjs" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -18,6 +23,33 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main>
+        <h1>Traced (留迹) — Travel Photo + Vector Map / 3D KML / Outdoor Stats Poster Studio</h1>
+        <p>
+          Web UI requires JavaScript (designed for human interactive editing).
+          <strong>AI Agents &amp; automation programs do NOT need to click the web UI.</strong>
+        </p>
+        <ul>
+          <li>Git Repository: https://github.com/OpenQGIS/Traced.git</li>
+          <li>Full AI Automation Guide (llms.txt): https://openqgis.github.io/Traced/llms.txt</li>
+          <li>JSON Tool Schema: https://openqgis.github.io/Traced/agent-schema.json</li>
+          <li>Zero-Dependency Headless Batch CLI: https://openqgis.github.io/Traced/traced-batch.mjs</li>
+        </ul>
+        <h2>Quick Headless Batch Commands (Node.js 18+, auto-uses system Chrome/Edge via CDP)</h2>
+        <pre>
+# Option 1 — Standalone zero-install batch runner:
+curl -sO https://openqgis.github.io/Traced/traced-batch.mjs
+node traced-batch.mjs --photos ./my-photos --out ./output
+node traced-batch.mjs --jobs jobs.json --out ./output
+
+# Option 2 — Clone repo &amp; run locally against built dist/ (no remote web page load):
+git clone https://github.com/OpenQGIS/Traced.git &amp;&amp; cd Traced
+npm install &amp;&amp; npm run build
+node public/traced-batch.mjs --photo ./trip.jpg --out ./output
+        </pre>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -178,7 +178,7 @@ export function renderCompositeFrame(
     if (state.hud.title) {
       lines.push({
         text: state.hud.title,
-        font: `600 ${titlePx}px "Noto Serif SC", "Songti SC", Georgia, serif`,
+        font: `600 ${titlePx}px "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif`,
         color: ink,
         lineH: Math.round(titlePx * 1.12),
       });
@@ -186,7 +186,7 @@ export function renderCompositeFrame(
     if (state.hud.subtitle) {
       lines.push({
         text: state.hud.subtitle.toUpperCase(),
-        font: `500 ${subPx}px "Inter", "Noto Serif SC", sans-serif`,
+        font: `500 ${subPx}px "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif`,
         color: inkMuted,
         lineH: Math.round(subPx * 1.45),
       });
@@ -202,7 +202,7 @@ export function renderCompositeFrame(
     if (state.hud.caption) {
       lines.push({
         text: state.hud.caption,
-        font: `italic 500 ${capPx}px "Noto Serif SC", "Songti SC", Georgia, serif`,
+        font: `italic 500 ${capPx}px "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif`,
         color: inkMuted,
         lineH: Math.round(capPx * 1.4),
       });

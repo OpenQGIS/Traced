@@ -169,6 +169,16 @@ export async function exportStillPoster(options: {
   const [img, watermarkImg] = await Promise.all([
     loadImageElement(state.photo.src),
     tryLoadWatermark(state.hud.watermark.src),
+    // Ensure Google Fonts unicode-range subsets for the exact title/caption characters are loaded
+    typeof document !== 'undefined' && document.fonts?.load
+      ? Promise.allSettled([
+          state.hud.title ? document.fonts.load('600 48px "Noto Serif SC"', state.hud.title) : null,
+          state.hud.caption
+            ? document.fonts.load('400 24px "Noto Serif SC"', state.hud.caption)
+            : null,
+          document.fonts.ready,
+        ])
+      : Promise.resolve(),
   ]);
 
   const targetAspect = getTargetAspect(state.photo);
@@ -251,6 +261,16 @@ export async function exportKmlVideo(options: {
   const [img, watermarkImg] = await Promise.all([
     loadImageElement(state.photo.src),
     tryLoadWatermark(state.hud.watermark.src),
+    // Ensure Google Fonts unicode-range subsets for the exact title/caption characters are loaded
+    typeof document !== 'undefined' && document.fonts?.load
+      ? Promise.allSettled([
+          state.hud.title ? document.fonts.load('600 48px "Noto Serif SC"', state.hud.title) : null,
+          state.hud.caption
+            ? document.fonts.load('400 24px "Noto Serif SC"', state.hud.caption)
+            : null,
+          document.fonts.ready,
+        ])
+      : Promise.resolve(),
   ]);
 
   const targetAspect = getTargetAspect(state.photo);
@@ -396,6 +416,16 @@ export async function exportKmlGif(options: {
   const [img, watermarkImg] = await Promise.all([
     loadImageElement(state.photo.src),
     tryLoadWatermark(state.hud.watermark.src),
+    // Ensure Google Fonts unicode-range subsets for the exact title/caption characters are loaded
+    typeof document !== 'undefined' && document.fonts?.load
+      ? Promise.allSettled([
+          state.hud.title ? document.fonts.load('600 48px "Noto Serif SC"', state.hud.title) : null,
+          state.hud.caption
+            ? document.fonts.load('400 24px "Noto Serif SC"', state.hud.caption)
+            : null,
+          document.fonts.ready,
+        ])
+      : Promise.resolve(),
   ]);
 
   const targetAspect = getTargetAspect(state.photo);

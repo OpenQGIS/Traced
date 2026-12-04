@@ -16,7 +16,7 @@ export interface ExifExtractResult {
 /**
  * Extract GPS coordinates & date from a photo File using exifr.
  */
-export async function extractPhotoExif(file: File): Promise<ExifExtractResult> {
+export async function extractPhotoExif(file: Blob): Promise<ExifExtractResult> {
   try {
     const gps = await exifr.gps(file);
     let takenAt: string | undefined;

@@ -1,8 +1,86 @@
-# Traced (留迹) — AI Agent & Automation Guide
+# Traced (留迹) — AI Agent & Fast Batch Automation Guide
 
-> Live URL: `https://openqgis.github.io/Traced/`
+> Repository (Git Clone): `https://github.com/OpenQGIS/Traced.git`
+> Live Web UI (for humans): `https://openqgis.github.io/Traced/`
 > Machine-readable Tool Schema: `https://openqgis.github.io/Traced/agent-schema.json`
+> Standalone Headless Batch Runner: `https://openqgis.github.io/Traced/traced-batch.mjs`
 > Architecture: 100% pure-frontend, zero-backend, zero-API-key travel photography + vector map / 3D KML trajectory / outdoor stats poster studio.
+
+---
+
+## Fast Batch Processing (Recommended — Programs Do NOT Need to Load the Remote Web UI)
+
+Web pages are for human visual tweaking. If you have shell / code execution access, **do not click the browser UI** — run the zero-dependency headless CLI runner locally (1–3s per poster, automatic EXIF GPS + reverse-geocoding + bright-sky ink detection, direct local file I/O):
+
+### Option A — Local Repo + Built-in Local `dist/` Server (Zero Remote Web Page Load)
+
+Clone the repository once; `traced-batch.mjs` automatically detects `./dist/index.html` and serves it on `127.0.0.1` over an ephemeral port using installed Chrome/Edge via CDP (zero extra npm dependencies):
+
+```bash
+git clone https://github.com/OpenQGIS/Traced.git
+cd Traced
+npm install && npm run build
+
+# Single local photo (auto-reads EXIF GPS, reverse-geocodes title/subtitle, detects bright sky ink):
+node public/traced-batch.mjs --photo ./trip.jpg --out ./output
+
+# Batch-process a folder of local photos:
+node public/traced-batch.mjs --photos ./my-photos --out ./output
+
+# Run a custom batch from JSON:
+node public/traced-batch.mjs --jobs jobs.json --out ./output
+```
+
+*(Alternatively, without cloning the repo, you can download `curl -sO https://openqgis.github.io/Traced/traced-batch.mjs` and it will fall back to the live URL automatically when no local `dist/` is present.)*
+
+Example `jobs.json` (local file paths in `photo` and `kmlFile` are auto-embedded as Data URLs / text; `query` auto-geocodes via Nominatim):
+
+```json
+[
+  {
+    "mode": "map",
+    "query": "Kyoto",
+    "photo": "./photos/kyoto.jpg",
+    "camera": { "zoom": 13, "pitch": 0 },
+    "mapOptions": { "roadsOpacity": 0.85, "contoursOpacity": 0.6, "labelLang": "bilingual", "showPin": true },
+    "mask": { "maskType": "circle", "featherSize": 0.25 },
+    "hud": { "title": "京都漫步", "subtitle": "KYOTO WALK", "textColor": "light", "titlePosition": "top-left", "showCoords": true },
+    "maxEdge": 2400,
+    "format": "png",
+    "filename": "01-kyoto.png"
+  },
+  {
+    "mode": "map",
+    "query": "Reykjavik",
+    "camera": { "zoom": 12.5, "pitch": 35 },
+    "hud": { "title": "冰岛追光", "subtitle": "AURORA CHASE", "textColor": "light" },
+    "filename": "02-reykjavik.png"
+  }
+]
+```
+
+### Option B — Single-Call In-Browser Batch (`window.__TRACED_API__.batchRender` / WebMCP `traced_batch_render`)
+
+If you already have a Playwright / Puppeteer / WebMCP session open on `https://openqgis.github.io/Traced/` (or `#/map`), call `batchRender(jobs)` once — it automatically switches workspaces, geocodes `query`, waits for MapLibre tiles (`waitForMapReady`), and returns all rendered PNG/JPEG Data URLs:
+
+```js
+const batch = await window.__TRACED_API__.batchRender([
+  {
+    query: 'Kyoto',
+    hud: { title: '京都漫步', subtitle: 'KYOTO WALK', textColor: 'light' },
+    mask: { maskType: 'circle' },
+    filename: '01-kyoto.png',
+  },
+  {
+    query: 'Reykjavik',
+    hud: { title: '冰岛追光', subtitle: 'AURORA CHASE', textColor: 'light' },
+    filename: '02-reykjavik.png',
+  },
+]);
+// batch = { total: 2, succeeded: 2, failed: 0, results: [{ index, ok, filename, width, height, dataUrl }, ...] }
+```
+
+---
 
 ## Workspaces (Hash Routes)
 
@@ -12,54 +90,45 @@
 
 ---
 
-## How AI Agents Should Control Traced (3-Tier Priority)
+## Full Control Tiers (3-Tier Priority)
 
-Pick the highest tier your browser/runtime supports:
+Pick the highest tier your runtime supports:
 
 ### Tier 1 — Standard WebMCP (`navigator.modelContext`)
-Traced automatically registers 14 standard WebMCP tools (`traced_get_state`, `traced_set_mode`, `traced_load_photo`, `traced_rotate_photo`, `traced_set_crop`, `traced_load_kml`, `traced_set_camera`, `traced_set_map_options`, `traced_set_mask`, `traced_set_hud`, `traced_set_kml_options`, `traced_set_stats`, `traced_export_png`, `traced_export_gif`) when `navigator.modelContext.registerTool` is available.
+Traced automatically registers 17 standard WebMCP tools (`traced_get_state`, `traced_set_mode`, `traced_load_photo`, `traced_rotate_photo`, `traced_set_crop`, `traced_load_kml`, `traced_geocode`, `traced_set_camera`, `traced_wait_map_ready`, `traced_set_map_options`, `traced_set_mask`, `traced_set_hud`, `traced_set_kml_options`, `traced_set_stats`, `traced_export_png`, `traced_export_gif`, `traced_batch_render`) when `navigator.modelContext.registerTool` is available.
 
-### Tier 2 — Direct JS API (`window.__TRACED_API__`, v0.2.2)
+### Tier 2 — Direct JS API (`window.__TRACED_API__`, v0.3.0)
 For Playwright, Puppeteer, Chrome DevTools MCP, or any browser runtime that allows `page.evaluate()`:
 
 ```js
 const api = window.__TRACED_API__;
-api.help(); // Inspect all 15 methods
+api.help(); // Inspect all methods
 api.setMode('map');
 await api.loadPhoto(dataUrlOrUrl, 'photo.jpg');
-api.setCamera({ center: [103.2374, 29.7123], zoom: 13.5, pitch: 0 });
+const [place] = await api.geocode('Kyoto');
+api.setCamera({ center: [place.lng, place.lat], zoom: 13, pitch: 0 });
 api.setMapOptions({ roadsOpacity: 0.85, contoursOpacity: 0.8, labelLang: 'bilingual', showPin: true });
 api.setMask({ maskType: 'polygon', featherSize: 0.3, backdropBlur: 0 });
-api.setHud({ title: '洪雅县', subtitle: '眉山市 · 四川省', textColor: 'dark', titlePosition: 'top-left', showCoords: true });
+api.setHud({ title: '京都漫步', subtitle: 'KYOTO WALK', textColor: 'light', titlePosition: 'top-left', showCoords: true });
+await api.waitForMapReady(8000);
 const { dataUrl, filename, width, height } = await api.exportPng({ maxEdge: 2400, format: 'png' });
 ```
 
-### Tier 3 — Sandboxed UI-Only Browser Agents (No `page.evaluate`)
-If your browser sandbox blocks `window` JS evaluation, drive the UI directly using stable `data-testid` / `aria-label` selectors:
+### Tier 3 — Sandboxed UI-Only Browser Agents (No `page.evaluate` & No Shell)
+If your browser sandbox blocks `window` JS evaluation and you have no local shell, drive the UI directly using stable `data-testid` selectors:
 
-- Topbar workspace switcher:
-  - `[data-testid="nav-map"]` (`地图`), `[data-testid="nav-kml"]` (`3D轨迹`), `[data-testid="nav-stats"]` (`数据`)
-- Topbar export & undo:
-  - `[data-testid="btn-save"]` (`保存` / `存图`), `[data-testid="btn-export-video"]` (`视频`), `[data-testid="btn-undo"]` (`撤回`)
+- Topbar workspace switcher: `[data-testid="nav-map"]`, `[data-testid="nav-kml"]`, `[data-testid="nav-stats"]`
+- Topbar export & undo: `[data-testid="btn-save"]`, `[data-testid="btn-export-video"]`, `[data-testid="btn-undo"]`
 - Unified 4-slot bottom dock:
-  - Slot 1 (fixed left): `[data-testid="dock-media"]` (`背景` — upload photo, rotate ±90°, crop aspect)
-  - Slot 2-3 (mode-specific):
-    - `#/map`: `[data-testid="dock-map"]` (`地图`), `[data-testid="dock-boundary"]` (`边界`)
-    - `#/kml`: `[data-testid="dock-kml-track"]` (`轨迹`), `[data-testid="dock-kml-view"]` (`视角`)
-    - `#/stats`: `[data-testid="dock-stats-style"]` (`样式`), `[data-testid="dock-stats-data"]` (`数值`)
-  - Slot 4 (fixed right): `[data-testid="dock-text"]` (`文字` — title, subtitle, caption, coords toggle, ink color toggle, 6-position anchor, logo watermark)
-- Hidden file inputs (trigger via `setInputFiles` or clicking the upload button):
-  - `[data-testid="input-photo"]`, `[data-testid="input-kml"]`, `[data-testid="input-logo"]`
-- Text panel inputs & toggles:
-  - `[data-testid="input-title"]`, `[data-testid="input-subtitle"]`, `[data-testid="input-caption"]`
-  - `[data-testid="toggle-ink-color"]` (switch light/dark text & map lines)
-  - `[data-testid="toggle-show-coords"]` (toggle automatic GPS coordinate line beneath subtitle)
+  - `[data-testid="dock-media"]`, `[data-testid="dock-map"]`, `[data-testid="dock-boundary"]`, `[data-testid="dock-text"]`
+  - (`#/kml`: `dock-kml-track`, `dock-kml-view`; `#/stats`: `dock-stats-style`, `dock-stats-data`)
+- Hidden file inputs: `[data-testid="input-photo"]`, `[data-testid="input-kml"]`, `[data-testid="input-logo"]`
+- Text panel inputs & toggles: `[data-testid="input-title"]`, `[data-testid="input-subtitle"]`, `[data-testid="input-caption"]`, `[data-testid="toggle-ink-color"]`, `[data-testid="toggle-show-coords"]`
 
 ---
 
 ## Best Practices & Pitfalls to Avoid
 
-1. **Bright overcast skies**: Traced automatically samples the top 25% of uploaded photos and switches to dark ink (`textColor: 'dark'`) when luminance > 0.65. You can still override it via `setHud({ textColor: 'light' | 'dark' })` or `[data-testid="toggle-ink-color"]`.
-2. **Do not duplicate GPS coordinates in `subtitle`**: In `#/map`, Traced renders the formatted GPS coordinate line automatically beneath `subtitle` when `showCoords` is true.
-3. **Wait for map tiles before `exportPng`**: After `setCamera()` or uploading a geotagged photo, allow ~1–2 seconds for OpenFreeMap vector tiles and Terrarium elevation contours to finish loading.
-4. **Desktop vs Mobile Save**: On desktop viewports (non-touch), clicking `[data-testid="btn-save"]` downloads the PNG file directly with a sanitized `traced-<title>.png` filename.
+1. **Always wait for tiles before `exportPng`**: Use `await api.waitForMapReady()` (called automatically inside `batchRender()`). Exporting immediately after `setCamera()` can capture blank road tiles.
+2. **Dark vs Bright skies**: Traced auto-switches ink color for uploaded photos; when keeping the default dark twilight demo backdrop, pass `hud: { textColor: 'light' }` for high contrast.
+3. **Do not duplicate GPS coordinates in `subtitle`**: In `#/map`, Traced renders the formatted GPS coordinate line automatically beneath `subtitle` when `showCoords` is true.
