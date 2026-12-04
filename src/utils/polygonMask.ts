@@ -8,6 +8,196 @@ import type {
 } from '../types/studio';
 
 export type MaskShapePreset = 'sky' | 'rect' | 'circle' | 'sector' | 'full';
+export type AutoMaskStyle = 'auto' | MaskShapePreset;
+
+export interface MatchedMaskStyle {
+  preset: MaskShapePreset;
+  mask: Partial<BlendState>;
+  titlePosition: AnchorPosition;
+  textColor: 'light' | 'dark';
+  reason: string;
+}
+
+/**
+ * Build a ready-to-apply BlendState patch for any named map-frame preset.
+ */
+export function buildMaskPresetPatch(
+  preset: MaskShapePreset,
+  titlePos: AnchorPosition = 'top-left',
+  aspectRatio = 0.75
+): Partial<BlendState> {
+  if (preset === 'circle') {
+    return {
+      maskType: 'circle',
+      circle: { ...DEFAULT_CIRCLE_MASK },
+      featherSize: 0.04,
+      backdropBlur: 6,
+      opacity: 0.96,
+    };
+  }
+  if (preset === 'sector') {
+    return {
+      maskType: 'sector',
+      sector: {
+        corner: pickAutoSectorCorner(titlePos),
+        radius: 0.72,
+      },
+      featherSize: 0.04,
+      backdropBlur: 5,
+      opacity: 0.96,
+    };
+  }
+  if (preset === 'rect') {
+    return {
+      maskType: 'polygon',
+      polygon: buildPresetPolygon('rect', aspectRatio),
+      featherSize: 0.04,
+      backdropBlur: 5,
+      opacity: 0.95,
+    };
+  }
+  if (preset === 'full') {
+    return {
+      maskType: 'polygon',
+      polygon: buildPresetPolygon('full', aspectRatio),
+      featherSize: 0,
+      backdropBlur: 0,
+      opacity: 0.85,
+    };
+  }
+  return {
+    maskType: 'polygon',
+    polygon: buildPresetPolygon('sky', aspectRatio),
+    featherSize: 0.28,
+    backdropBlur: 0,
+    opacity: 0.92,
+  };
+}
+
+/**
+ * Analyze a photo's regional texture busyness & luminance on a tiny 64x64 grid
+ * to automatically match the most fitting map-frame style, placement, and ink color.
+ */
+export function analyzePhotoForMaskStyle(img: HTMLImageElement): MatchedMaskStyle {
+  const aspectRatio =
+    img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 0.75;
+
+  const fallback: MatchedMaskStyle = {
+    preset: 'sky',
+    mask: buildMaskPresetPatch('sky', 'top-left', aspectRatio),
+    titlePosition: 'top-left',
+    textColor: 'light',
+    reason: 'default-fallback',
+  };
+
+  try {
+    const N = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = N;
+    canvas.height = N;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return fallback;
+    ctx.drawImage(img, 0, 0, N, N);
+    const { data } = ctx.getImageData(0, 0, N, N);
+
+    const lum = new Float32Array(N * N);
+    for (let i = 0; i < N * N; i += 1) {
+      const idx = i * 4;
+      lum[i] = (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]) / 255;
+    }
+
+    const measureRegion = (x0: number, y0: number, x1: number, y1: number) => {
+      let lumSum = 0;
+      let gradSum = 0;
+      let count = 0;
+      for (let y = Math.max(1, y0); y < Math.min(N - 1, y1); y += 1) {
+        for (let x = Math.max(1, x0); x < Math.min(N - 1, x1); x += 1) {
+          const v = lum[y * N + x];
+          lumSum += v;
+          gradSum +=
+            Math.abs(v - lum[y * N + (x - 1)]) + Math.abs(v - lum[(y - 1) * N + x]);
+          count += 1;
+        }
+      }
+      if (count === 0) return { meanLum: 0.4, busy: 0.1 };
+      return { meanLum: lumSum / count, busy: gradSum / count };
+    };
+
+    const topBand = measureRegion(2, 2, N - 2, Math.floor(N * 0.42));
+    const corners: Array<{ corner: SectorCorner; opp: AnchorPosition; stats: ReturnType<typeof measureRegion> }> = [
+      { corner: 'top-left', opp: 'bottom-right', stats: measureRegion(2, 2, 30, 30) },
+      { corner: 'top-right', opp: 'top-left', stats: measureRegion(34, 2, N - 2, 30) },
+      { corner: 'bottom-left', opp: 'top-left', stats: measureRegion(2, 34, 30, N - 2) },
+      { corner: 'bottom-right', opp: 'top-left', stats: measureRegion(34, 34, N - 2, N - 2) },
+    ];
+    const centerTop = measureRegion(16, 8, 48, 40);
+
+    const sortedCorners = [...corners].sort((a, b) => a.stats.busy - b.stats.busy);
+    const cleanestCorner = sortedCorners[0];
+    const topLeftStats = corners[0].stats;
+    const topRightStats = corners[1].stats;
+    const inkFor = (meanLum: number): 'light' | 'dark' => (meanLum > 0.62 ? 'dark' : 'light');
+
+    // 1. Wide calm sky across the top band -> seamless feathered 'sky' overlay
+    if (topBand.busy < 0.052 && cleanestCorner.stats.busy > topBand.busy * 0.72) {
+      const titlePosition: AnchorPosition =
+        topLeftStats.busy <= topRightStats.busy ? 'top-left' : 'top-right';
+      const titleLum = titlePosition === 'top-left' ? topLeftStats.meanLum : topRightStats.meanLum;
+      return {
+        preset: 'sky',
+        mask: buildMaskPresetPatch('sky', titlePosition, aspectRatio),
+        titlePosition,
+        textColor: inkFor(titleLum),
+        reason: `calm-sky(busy=${topBand.busy.toFixed(3)})`,
+      };
+    }
+
+    // 2. One corner is noticeably cleaner than the rest -> frosted 1/4 'sector' in that corner
+    if (cleanestCorner.stats.busy < 0.085 && cleanestCorner.stats.busy < topBand.busy * 0.92) {
+      const titlePosition = cleanestCorner.opp;
+      const titleCornerStats =
+        corners.find((c) => c.corner === titlePosition)?.stats ?? topLeftStats;
+      return {
+        preset: 'sector',
+        mask: {
+          maskType: 'sector',
+          sector: { corner: cleanestCorner.corner, radius: 0.72 },
+          featherSize: 0.04,
+          backdropBlur: 5,
+          opacity: 0.96,
+        },
+        titlePosition,
+        textColor: inkFor(titleCornerStats.meanLum),
+        reason: `clean-corner-${cleanestCorner.corner}(busy=${cleanestCorner.stats.busy.toFixed(3)})`,
+      };
+    }
+
+    // 3. Landscape or centered upper subject -> frosted 'circle' lens
+    if (aspectRatio > 1.05 || centerTop.busy <= topBand.busy * 1.05) {
+      const titlePosition: AnchorPosition = 'bottom-left';
+      const titleLum = corners[2].stats.meanLum;
+      return {
+        preset: 'circle',
+        mask: buildMaskPresetPatch('circle', titlePosition, aspectRatio),
+        titlePosition,
+        textColor: inkFor(titleLum),
+        reason: `balanced-circle(aspect=${aspectRatio.toFixed(2)})`,
+      };
+    }
+
+    // 4. Busy textured composition -> crisp frosted 'rect' editorial frame
+    const titlePosition: AnchorPosition = 'bottom-left';
+    return {
+      preset: 'rect',
+      mask: buildMaskPresetPatch('rect', titlePosition, aspectRatio),
+      titlePosition,
+      textColor: inkFor(corners[2].stats.meanLum),
+      reason: `textured-rect(busy=${topBand.busy.toFixed(3)})`,
+    };
+  } catch {
+    return fallback;
+  }
+}
 
 export const DEFAULT_CIRCLE_MASK: CircleMask = {
   cx: 0.5,

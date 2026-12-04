@@ -344,6 +344,7 @@ export function registerTracedWebMcp(api: TracedAutomationAPI): () => void {
               type: 'object',
               properties: {
                 mode: { type: 'string', enum: ['map', 'kml', 'stats'] },
+                style: { type: 'string', enum: ['auto', 'sky', 'circle', 'sector', 'rect', 'full'] },
                 photo: { type: 'string' },
                 photoName: { type: 'string' },
                 kmlText: { type: 'string' },

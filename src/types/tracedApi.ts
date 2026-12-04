@@ -24,9 +24,13 @@ export interface TracedGeocodeItem {
   lat: number;
 }
 
+export type TracedMaskStyleOption = 'auto' | 'sky' | 'circle' | 'sector' | 'rect' | 'full';
+
 export interface TracedBatchJob {
   /** Workspace mode for this poster (defaults to 'map') */
   mode?: SubAppMode;
+  /** Optional map-frame style preset or 'auto' (analyzes photo composition to pick best frame & corner) */
+  style?: TracedMaskStyleOption;
   /** Optional photo Data URL, Blob URL, or CORS-enabled HTTP(S) URL */
   photo?: string;
   photoName?: string;
@@ -64,6 +68,7 @@ export interface TracedBatchResultItem {
   width?: number;
   height?: number;
   dataUrl?: string;
+  appliedStyle?: string;
   error?: string;
 }
 

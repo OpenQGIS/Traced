@@ -21,11 +21,15 @@ git clone https://github.com/OpenQGIS/Traced.git
 cd Traced
 npm install && npm run build
 
-# Single local photo (auto-reads EXIF GPS, reverse-geocodes title/subtitle, detects bright sky ink):
+# Single local photo (auto-reads EXIF GPS, reverse-geocodes title/subtitle, auto-matches map-frame style):
 node public/traced-batch.mjs --photo ./trip.jpg --out ./output
 
-# Batch-process a folder of local photos:
-node public/traced-batch.mjs --photos ./my-photos --out ./output
+# Export all 4 map-frame styles (sky / circle / sector / rect) for one photo:
+node public/traced-batch.mjs --photo ./trip.jpg --style all --out ./output
+
+# Batch-process a folder of local photos (auto-match or cycle map-frame styles):
+node public/traced-batch.mjs --photos ./my-photos --style auto --out ./output
+node public/traced-batch.mjs --photos ./my-photos --style cycle --out ./output
 
 # Run a custom batch from JSON:
 node public/traced-batch.mjs --jobs jobs.json --out ./output

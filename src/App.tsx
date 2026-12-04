@@ -23,9 +23,12 @@ import {
 } from './types/studio';
 import { createDemoBackdropDataUrl } from './utils/demoPhoto';
 import {
+  analyzePhotoForMaskStyle,
+  buildMaskPresetPatch,
   DEFAULT_CIRCLE_MASK,
   DEFAULT_SECTOR_MASK,
   DEFAULT_SKY_POLYGON,
+  type MatchedMaskStyle,
 } from './utils/polygonMask';
 import { extractPhotoExif, reverseGeocode, searchPlace, type GeocodeResult } from './map/geoUtils';
 import { buildDemoLakeToyaKml, parseTrackFileText } from './map/kmlParser';
@@ -1206,7 +1209,12 @@ export function App() {
       getState: () => structuredClone(liveStateRef.current),
       setMode: (mode) => handleSwitchSubApp(mode),
       loadPhoto: async (src, name = 'ai-photo.jpg') => {
-        const dims = await new Promise<{ width: number; height: number; skyLum: number }>((resolve, reject) => {
+        const dims = await new Promise<{
+          width: number;
+          height: number;
+          skyLum: number;
+          matchedStyle: MatchedMaskStyle;
+        }>((resolve, reject) => {
           const img = new Image();
           img.crossOrigin = 'anonymous';
           img.onload = () =>
@@ -1214,6 +1222,7 @@ export function App() {
               width: img.naturalWidth || 1200,
               height: img.naturalHeight || 1600,
               skyLum: sampleTopSkyLuminance(img),
+              matchedStyle: analyzePhotoForMaskStyle(img),
             });
           img.onerror = () => reject(new Error('无法加载指定照片 URL'));
           img.src = src;
@@ -1257,6 +1266,9 @@ export function App() {
           exifGps: exif.gps,
           takenAt: exif.takenAt,
           autoTextColor,
+          matchedStyle: dims.matchedStyle,
+        } as Awaited<ReturnType<TracedAutomationAPI['loadPhoto']>> & {
+          matchedStyle: MatchedMaskStyle;
         };
       },
       rotatePhoto: async (deltaDeg) => {
@@ -1488,11 +1500,44 @@ export function App() {
                 ...(job.mapOptions ?? {}),
               });
             }
-            if (job.mask) {
+
+            let appliedStyle: string | undefined;
+            let styleHudPatch: Partial<CartoHudState> | null = null;
+            if (job.style) {
+              const photoWithMatch = loadedPhoto as
+                | (Awaited<ReturnType<typeof api.loadPhoto>> & { matchedStyle?: MatchedMaskStyle })
+                | null;
+              if (job.style === 'auto' && photoWithMatch?.matchedStyle) {
+                const m = photoWithMatch.matchedStyle;
+                appliedStyle = `${m.preset} (${m.reason})`;
+                api.setMask({ ...m.mask, ...(job.mask ?? {}) });
+                styleHudPatch = {
+                  titlePosition: m.titlePosition,
+                  textColor: m.textColor,
+                };
+              } else {
+                const preset = job.style === 'auto' ? 'sky' : job.style;
+                appliedStyle = preset;
+                const aspect =
+                  loadedPhoto && loadedPhoto.height > 0
+                    ? loadedPhoto.width / loadedPhoto.height
+                    : 0.75;
+                const titlePos = job.hud?.titlePosition ?? 'top-left';
+                const presetPatch = buildMaskPresetPatch(preset, titlePos, aspect);
+                api.setMask({ ...presetPatch, ...(job.mask ?? {}) });
+                if (preset === 'circle' || preset === 'rect') {
+                  styleHudPatch = { titlePosition: job.hud?.titlePosition ?? 'bottom-left' };
+                } else {
+                  styleHudPatch = { titlePosition: titlePos };
+                }
+              }
+            } else if (job.mask) {
               api.setMask(job.mask);
             }
-            if (resolvedPlace || job.hud) {
+
+            if (resolvedPlace || styleHudPatch || job.hud) {
               api.setHud({
+                ...(styleHudPatch ?? {}),
                 ...(resolvedPlace
                   ? {
                       title: resolvedPlace.shortName,
@@ -1523,6 +1568,7 @@ export function App() {
               width: exported.width,
               height: exported.height,
               dataUrl: exported.dataUrl,
+              ...(appliedStyle ? { appliedStyle } : {}),
             });
           } catch (err) {
             failed += 1;

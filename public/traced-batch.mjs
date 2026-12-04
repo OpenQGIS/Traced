@@ -48,6 +48,7 @@ function parseArgs(argv) {
     url: null,
     dist: null,
     chrome: process.env.CHROME_PATH || null,
+    style: 'auto',
     maxEdge: 2400,
     format: 'png',
     waitMs: 20000,
@@ -67,9 +68,10 @@ function parseArgs(argv) {
     else if (a === '--url' && argv[i + 1]) opts.url = argv[++i];
     else if (a === '--dist' && argv[i + 1]) opts.dist = argv[++i];
     else if (a === '--chrome' && argv[i + 1]) opts.chrome = argv[++i];
+    else if (a === '--style' && argv[i + 1]) opts.style = argv[++i].toLowerCase();
     else if (a === '--max-edge' && argv[i + 1]) opts.maxEdge = Number(argv[++i]) || 2400;
     else if (a === '--format' && argv[i + 1]) opts.format = argv[++i] === 'jpeg' ? 'jpeg' : 'png';
-    else if (a === '--wait' && argv[i + 1]) opts.waitMs = Number(argv[++i]) || 10000;
+    else if (a === '--wait' && argv[i + 1]) opts.waitMs = Number(argv[++i]) || 20000;
   }
   return opts;
 }
@@ -90,9 +92,10 @@ Options:
   --dist <dir>        Local built dist/ directory to serve over 127.0.0.1 (auto-detected if present)
   --url <url>         Explicit Traced URL (overrides auto-detected local dist/; fallback: ${DEFAULT_URL})
   --chrome <path>     Optional Chrome/Edge executable path (auto-detected by default)
+  --style <mode>      Map-frame style: auto (default) | all | cycle | sky | circle | sector | rect | full
   --max-edge <px>     Default output max edge 600..3840 (default: 2400)
   --format <png|jpeg> Default output format (default: png)
-  --wait <ms>         Max ms to wait for map tiles per job (default: 15000)
+  --wait <ms>         Max ms to wait for map tiles per job (default: 20000)
   --headed            Show browser window instead of headless mode
   --verbose           Print browser console/exception logs to stderr
 `);
@@ -526,6 +529,36 @@ async function launchFallbackDriver(opts) {
   );
 }
 
+const STYLE_CYCLE = ['sky', 'circle', 'sector', 'rect'];
+
+function expandPhotoJobs(baseJobs, styleOpt, format) {
+  const ext = format === 'jpeg' ? 'jpg' : 'png';
+  if (styleOpt === 'all') {
+    const out = [];
+    for (const base of baseJobs) {
+      const stem = path.parse(base.filename || base.photoName || 'poster').name;
+      for (const preset of STYLE_CYCLE) {
+        out.push({
+          ...base,
+          style: preset,
+          filename: `${stem}-${preset}.${ext}`,
+        });
+      }
+    }
+    return out;
+  }
+  if (styleOpt === 'cycle') {
+    return baseJobs.map((base, idx) => ({
+      ...base,
+      style: STYLE_CYCLE[idx % STYLE_CYCLE.length],
+    }));
+  }
+  return baseJobs.map((base) => ({
+    ...base,
+    style: base.style ?? styleOpt,
+  }));
+}
+
 async function loadJobs(opts) {
   if (opts.jobs) {
     const jobsPath = path.resolve(process.cwd(), opts.jobs);
@@ -561,7 +594,7 @@ async function loadJobs(opts) {
     const fullPath = path.resolve(process.cwd(), opts.photo);
     const file = path.basename(fullPath);
     const stem = path.parse(file).name;
-    return [
+    const baseJobs = [
       {
         mode: 'map',
         photo: await resolveLocalFileToDataUrl(fullPath, process.cwd()),
@@ -572,6 +605,7 @@ async function loadJobs(opts) {
         filename: `${stem}.${opts.format === 'jpeg' ? 'jpg' : 'png'}`,
       },
     ];
+    return expandPhotoJobs(baseJobs, opts.style, opts.format);
   }
 
   if (opts.photos) {
@@ -584,10 +618,10 @@ async function loadJobs(opts) {
     if (files.length === 0) {
       throw new Error(`No supported images found in ${photosDir}`);
     }
-    const prepared = [];
+    const baseJobs = [];
     for (const file of files) {
       const stem = path.parse(file).name;
-      prepared.push({
+      baseJobs.push({
         mode: 'map',
         photo: await resolveLocalFileToDataUrl(file, photosDir),
         photoName: file,
@@ -597,7 +631,7 @@ async function loadJobs(opts) {
         filename: `${stem}.${opts.format === 'jpeg' ? 'jpg' : 'png'}`,
       });
     }
-    return prepared;
+    return expandPhotoJobs(baseJobs, opts.style, opts.format);
   }
 
   return null;
@@ -667,7 +701,8 @@ async function main() {
       await fs.writeFile(outPath, Buffer.from(base64, 'base64'));
 
       const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
-      console.error(`[traced-batch]   OK -> ${outPath} (${item.width}x${item.height}, ${elapsed}s)`);
+      const styleNote = item.appliedStyle ? `, style=${item.appliedStyle}` : '';
+      console.error(`[traced-batch]   OK -> ${outPath} (${item.width}x${item.height}, ${elapsed}s${styleNote})`);
       summary.succeeded += 1;
       summary.outputs.push({
         index: i,
@@ -675,6 +710,7 @@ async function main() {
         path: outPath,
         width: item.width,
         height: item.height,
+        ...(item.appliedStyle ? { style: item.appliedStyle } : {}),
         elapsedSec: Number(elapsed),
       });
     }

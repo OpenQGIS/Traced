@@ -2,6 +2,21 @@
 
 All notable changes to **Traced（留迹）** are documented in this file.
 
+## [0.3.1] - 2026-12-04
+
+### Added
+- **零依赖无头批处理 CLI（`public/traced-batch.mjs`）**：基于 Node.js 18+ 内置模块直连本机 Chrome/Edge CDP（无需安装 Playwright/Puppeteer），自动探测本地 `dist/` 起 `127.0.0.1` 临时服务（无本地构建时回退线上 URL），支持 `--photo`、`--photos`、`--jobs` 一键高速批量出图。
+- **地图框多样式自动匹配（`--style auto | all | cycle | sky | circle | sector | rect | full`）**：新增照片构图留白与明暗分析（`analyzePhotoForMaskStyle`），可自动为每张照片匹配最合适的地图框形状、角落与深浅墨水；支持单图一次性生成 4 种地图框风格（`--style all`）或批量轮换（`--style cycle`）。
+- **原生批量接口与 Tier 0 自发现规范**：`window.__TRACED_API__` 与 WebMCP（17 项工具）新增 `batchRender`、`waitForMapReady`、`geocode`；在 `AGENTS.md`、`public/llms.txt`、`public/agent-schema.json` 及 `index.html` 中补充仓库克隆地址、Tier 0 无头 CLI 优先指引与 `traced-batch.mjs` 入口。
+
+### Improved
+- **`loadPhoto` 自动 EXIF 与逆地理编码**：通过 API 或无头 CLI 导入照片时同步提取 EXIF GPS、自动逆地理编码主副标题，并按顶部天空亮度自动切换深/浅墨水。
+- **瓦片加载等待容错**：`waitForMapReady` 默认最大等待提升至 20 秒（瓦片加载完成立即返回），避免冷启动首图提前导出无路网画面。
+
+### Fixed
+- **导出副标题中文字体混排**：修正 `compositor.ts` 副标题字体栈误混入 `Noto Serif SC` 导致同一行宋体与黑体混排的问题，并在 `exporter.ts` 导出前按实际标题/附言文本预加载 `Noto Serif SC` 字符分片。
+- **API 切换坐标未同步 HUD**：修复 `setCamera()` 未同步刷新 `hud.coordText` 导致海报坐标文字滞留默认位置的问题。
+
 ## [0.2.2] - 2026-12-04
 
 ### Added
